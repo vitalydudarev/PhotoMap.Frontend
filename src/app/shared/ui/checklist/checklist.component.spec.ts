@@ -88,29 +88,11 @@ describe('ChecklistComponent', () => {
     expect(component.value()).toEqual([1, 2]);
   });
 
-  it('should pick the option alone when its name is clicked', () => {
+  it('should toggle the option when its label is clicked', () => {
     click(names()[1]);
 
-    expect(component.value()).toEqual([2]);
-    expect(checkboxes().map((checkbox) => checkbox.checked)).toEqual([false, false, true]);
-  });
-
-  it('should pick an unpicked option alone when its name is clicked', () => {
-    fixture.componentRef.setInput('value', [1]);
-    fixture.detectChanges();
-
-    click(names()[1]);
-
-    expect(component.value()).toEqual([2]);
-  });
-
-  it('should bring all the options back when the name of the only one picked is clicked', () => {
-    fixture.componentRef.setInput('value', [2]);
-    fixture.detectChanges();
-
-    click(names()[1]);
-
-    expect(component.value()).toEqual([1, 2]);
+    expect(component.value()).toEqual([1]);
+    expect(checkboxes().map((checkbox) => checkbox.checked)).toEqual([false, true, false]);
   });
 
   it('should offer no search unless asked to', () => {
@@ -253,7 +235,6 @@ describe('ChecklistComponent', () => {
   describe('nested, as the locations are', () => {
     const groupHeadings = () => [...element().querySelectorAll<HTMLButtonElement>('.group-heading')];
     const shownNames = () => names().map((name) => name.firstChild?.textContent?.trim());
-    const nameOf = (label: string) => names().find((name) => name.firstChild?.textContent?.trim() === label)!;
 
     beforeEach(() => {
       fixture.componentRef.setInput('label', 'Location');
@@ -273,36 +254,6 @@ describe('ChecklistComponent', () => {
 
     it('should list every option while every one is picked', () => {
       expect(shownNames()).toEqual(['Unknown location', 'Italy', 'Spain', 'Madrid', 'Milan', 'Rome', 'Trastevere']);
-    });
-
-    it('should list only the options within the country picked alone, keeping what is picked below', () => {
-      click(nameOf('Italy'));
-
-      expect(component.value()).toEqual([1, 3, 4, 5, 6]);
-      expect(shownNames()).toEqual(['Unknown location', 'Italy', 'Spain', 'Milan', 'Rome', 'Trastevere']);
-      expect(heading().textContent).toContain('Italy');
-      expect(groupHeadings()[1].textContent).toContain('All');
-    });
-
-    it('should pick a city alone among the cities of the country picked, and drop the groups with nothing to list', () => {
-      click(nameOf('Italy'));
-      click(nameOf('Milan'));
-
-      expect(component.value()).toEqual([1, 3, 4, 6]);
-      expect(shownNames()).toEqual(['Unknown location', 'Italy', 'Spain', 'Milan', 'Rome']);
-      expect(groupHeadings().map((groupHeading) => groupHeading.textContent)).toEqual([
-        expect.stringContaining('Countries'),
-        expect.stringContaining('Cities'),
-      ]);
-      expect(heading().textContent).toContain('Milan');
-    });
-
-    it('should pick the cities of the country back with a click on the only one picked', () => {
-      click(nameOf('Italy'));
-      click(nameOf('Milan'));
-      click(nameOf('Milan'));
-
-      expect(component.value()).toEqual([1, 3, 4, 5, 6]);
     });
 
     it('should list the options of the countries picked when some are unchecked', () => {
@@ -371,13 +322,6 @@ describe('ChecklistComponent', () => {
       click(checkboxes()[4]);
 
       expect(heading().textContent).toContain('July 2016');
-    });
-
-    it('should pick an option alone, with those under it, on a click on its name', () => {
-      click(names()[1]);
-
-      expect(component.value()).toEqual([2019, 201905]);
-      expect(heading().textContent).toContain('2019');
     });
   });
 });

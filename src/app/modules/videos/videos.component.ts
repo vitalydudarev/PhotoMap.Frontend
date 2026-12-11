@@ -1,4 +1,4 @@
-import {DOCUMENT, DatePipe, Location, NgTemplateOutlet} from '@angular/common';
+import {DOCUMENT, DatePipe, DecimalPipe, Location, NgTemplateOutlet} from '@angular/common';
 import {HttpParams} from '@angular/common/http';
 import {Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
@@ -81,6 +81,7 @@ const USER_ID = 1;
   imports: [
     ButtonDirective,
     DatePipe,
+    DecimalPipe,
     FilterPanelComponent,
     IconComponent,
     LazySrcDirective,
@@ -397,6 +398,11 @@ export class VideosComponent implements OnInit {
   play(video: Video): void {
     this.mapPlaylist.set(null);
     this.playingIndex.set(this.playerVideos().indexOf(video));
+  }
+
+  /** Asks for the videos again, after they could not be loaded. */
+  retry(): void {
+    this.load();
   }
 
   /**

@@ -1,4 +1,6 @@
 <div class="gallery sidebar-page" [style.--gallery-toolbar-height.px]="toolbarHeight()">
+  <h1 class="app-visually-hidden">Gallery</h1>
+
   @if (sidebarOpen()) {
     <!-- on a narrow screen the sidebar slides over the photos, and a click beside it closes it -->
     <button type="button" class="sidebar-backdrop" tabindex="-1" aria-hidden="true" (click)="sidebarOpen.set(false)"></button>
@@ -122,12 +124,15 @@
 
         @if (showDuplicates()) {
           @if (shownDuplicateGroups().length > 0) {
-            <p class="summary">{{ duplicateCount() }} photos in {{ shownDuplicateGroups().length }} groups of copies</p>
+            <p class="summary">
+              {{ duplicateCount() | number }} photos in {{ shownDuplicateGroups().length | number }}
+              {{ shownDuplicateGroups().length === 1 ? 'group' : 'groups' }} of copies
+            </p>
           }
         } @else if (selectedViewMode() === 'map') {
           <!-- the map shows every photo with a location the filters take, so it has no pages -->
           @if (!showSpinner() && !failed()) {
-            <p class="summary">{{ photos().length }} {{ photos().length === 1 ? 'photo' : 'photos' }} with a location</p>
+            <p class="summary">{{ photos().length | number }} {{ photos().length === 1 ? 'photo' : 'photos' }} with a location</p>
           }
         } @else {
           <app-paginator
@@ -148,7 +153,8 @@
       </div>
     } @else if (failed()) {
       <div class="state">
-        <p>The photos could not be loaded.</p>
+        <p>The photos could not be loaded. Check the connection and try again.</p>
+        <button appButton="outline" type="button" (click)="retry()">Try again</button>
       </div>
     } @else if (showDuplicates()) {
       @if (yearFilter.noneSelected()) {
@@ -240,6 +246,16 @@
             [sourceNames]="sourceNames()"
             (confirmed)="deleteCopies(deleting.photo, deleting.copies, $event)"
             (closed)="deletingCopies.set(null)"
+          />
+        }
+
+        @if (pendingDelete(); as photo) {
+          <app-confirm-dialog
+            heading="Delete photo"
+            [message]="'Move ' + photo.fileName + ' to the deleted photos? You can restore it from the Deleted view.'"
+            confirmLabel="Delete photo"
+            (confirmed)="confirmDeletePhoto()"
+            (closed)="pendingDelete.set(null)"
           />
         }
 

@@ -1,5 +1,5 @@
 import {provideHttpClient, withInterceptorsFromDi} from '@angular/common/http';
-import {ApplicationConfig, provideBrowserGlobalErrorListeners, provideZoneChangeDetection} from '@angular/core';
+import {ApplicationConfig, LOCALE_ID, provideBrowserGlobalErrorListeners, provideZoneChangeDetection} from '@angular/core';
 import {provideRouter, withComponentInputBinding} from '@angular/router';
 
 import {environment} from '../environments/environment';
@@ -14,6 +14,8 @@ export const appConfig: ApplicationConfig = {
     provideZoneChangeDetection({eventCoalescing: true}),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptorsFromDi()),
+    // The app's copy is English; the date and number pipes and the Intl formatters agree on it.
+    {provide: LOCALE_ID, useValue: 'en-US'},
     UserPhotosService,
     DataService,
     {

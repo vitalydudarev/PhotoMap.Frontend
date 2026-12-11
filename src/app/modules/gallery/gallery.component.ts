@@ -1,4 +1,4 @@
-import {DOCUMENT, Location} from '@angular/common';
+import {DOCUMENT, DecimalPipe, Location} from '@angular/common';
 import {HttpParams} from '@angular/common/http';
 import {
   Component,
@@ -38,6 +38,7 @@ import {UserPhotosService} from '../../core/services/user-photos.service';
 import {PhotosMapViewComponent} from '../shared/photos-map-view/photos-map-view.component';
 import {PhotoTagsChange, PhotosThumbViewComponent} from '../shared/photos-thumb-view/photos-thumb-view.component';
 import {isNarrowScreen, sidebarOpen} from '../shared/sidebar-page/sidebar-open';
+import {ConfirmDialogComponent} from '../../shared/ui/confirm/confirm-dialog.component';
 import {DeleteCopiesDialogComponent} from './delete-copies-dialog/delete-copies-dialog.component';
 import {CATEGORY_OPTIONS} from '../shared/filter-panel/category-options';
 import {FilterPanelComponent, FilterPanelItem} from '../shared/filter-panel/filter-panel.component';
@@ -77,6 +78,8 @@ const GPS_OPTIONS: readonly MultiselectOption<number>[] = [
   styleUrls: ['./gallery.component.scss'],
   imports: [
     ButtonDirective,
+    ConfirmDialogComponent,
+    DecimalPipe,
     DeleteCopiesDialogComponent,
     FilterPanelComponent,
     GalleryTimelineComponent,
@@ -258,6 +261,9 @@ export class GalleryComponent implements OnInit {
 
   /** The photo of the grid the user asked to delete, with its copies to pick from, while they pick them. */
   readonly deletingCopies = signal<{photo: Photo; copies: readonly Photo[]} | null>(null);
+
+  /** The photo of the grid the user asked to delete, before they confirm it. */
+  readonly pendingDelete = signal<Photo | null>(null);
 
   /** The names of the photo sources of the user, by their ID, to tell where each copy is kept. */
   readonly sourceNames = computed(() => new Map(this.sourceFilter.allOptions().map((option) => [option.value, option.label])));
@@ -615,7 +621,7 @@ export class GalleryComponent implements OnInit {
       });
   }
 
-  /** A photo with copies asks which of them to delete first. */
+  /** A photo with copies asks which of them to delete first; one without asks before it is moved to the deleted photos. */
   markPhotoAsDeleted(photo: Photo): void {
     const group = this.duplicateGroupOf().get(photo.id);
 
@@ -625,7 +631,29 @@ export class GalleryComponent implements OnInit {
       return;
     }
 
-    this.changeDeleted(photo, this.userPhotosService.markPhotoAsDeleted(this.userId, photo.id), new Date(), 'Could not delete the photo.');
+    this.pendingDelete.set(photo);
+  }
+
+  /** Deletes the photo the user agreed to move to the deleted photos. */
+  confirmDeletePhoto(): void {
+    const photo = this.pendingDelete();
+
+    this.pendingDelete.set(null);
+
+    if (photo) {
+      this.changeDeleted(
+        photo,
+        this.userPhotosService.markPhotoAsDeleted(this.userId, photo.id),
+        new Date(),
+        'Could not delete the photo.',
+      );
+    }
+  }
+
+  /** Asks for the photos again, after they could not be loaded. */
+  retry(): void {
+    this.addQueryString();
+    this.setImages();
   }
 
   /**

@@ -14,20 +14,22 @@ const yandexDisk: PhotoSourcePageConfig = {sourceName: 'Yandex.Disk'};
 
 export const routes: Routes = [
   {path: '', redirectTo: 'gallery', pathMatch: 'full'},
-  {path: 'gallery', component: GalleryComponent},
-  {path: 'videos', component: VideosComponent},
-  {path: 'map', component: MapComponent},
+  {path: 'gallery', component: GalleryComponent, title: 'Gallery · Photo Map'},
+  {path: 'videos', component: VideosComponent, title: 'Videos · Photo Map'},
+  {path: 'map', component: MapComponent, title: 'Map · Photo Map'},
   {
     path: 'data-sources',
     component: DataSourcesComponent,
+    title: 'Data Sources · Photo Map',
     children: [
       {path: '', redirectTo: 'yandex-disk', pathMatch: 'full'},
-      {path: 'yandex-disk', component: PhotoSourcePageComponent, data: {config: yandexDisk}},
-      {path: 'dropbox', component: PhotoSourcePageComponent, data: {config: dropbox}},
+      {path: 'yandex-disk', component: PhotoSourcePageComponent, data: {config: yandexDisk}, title: 'Yandex.Disk · Photo Map'},
+      {path: 'dropbox', component: PhotoSourcePageComponent, data: {config: dropbox}, title: 'Dropbox · Photo Map'},
     ],
   },
   {path: 'yandex-disk', redirectTo: 'data-sources/yandex-disk'},
   {path: 'dropbox', redirectTo: 'data-sources/dropbox'},
   // the page of all the sources there was before
   {path: 'photo-sources', redirectTo: 'data-sources'},
+  {path: '**', redirectTo: 'gallery'},
 ];

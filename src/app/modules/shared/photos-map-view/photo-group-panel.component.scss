@@ -3,8 +3,8 @@
 :host {
   position: absolute;
   top: var(--app-space-3);
-  right: var(--app-space-3);
-  bottom: var(--app-space-3);
+  right: calc(var(--app-space-3) + var(--app-safe-right));
+  bottom: calc(var(--app-space-3) + var(--app-safe-bottom));
   z-index: 1001;
   display: flex;
   flex-direction: column;
@@ -124,7 +124,7 @@
 @media (width <= 720px) {
   :host {
     top: auto;
-    left: var(--app-space-3);
+    left: calc(var(--app-space-3) + var(--app-safe-left));
     width: auto;
     max-height: 60%;
   }

@@ -24,6 +24,9 @@ describe('GalleryComponent', () => {
   const widthButtons = () => segmentedButtons('Grid width');
   const sortButtons = () => segmentedButtons('Sort order');
 
+  const button = (label: string, container: HTMLElement = fixture.nativeElement as HTMLElement) =>
+    [...container.querySelectorAll<HTMLButtonElement>('button')].find((candidate) => candidate.textContent?.includes(label));
+
   /** The thumbnail grid only renders once there are photos to show. */
   const flushPhotos = (count = 3) => {
     const values = Array.from({length: count}, (_, index) => ({
@@ -138,7 +141,7 @@ describe('GalleryComponent', () => {
       expect(request.request.params.get('gps')).toBe('true');
       expect(request.request.params.has('top')).toBe(false);
       expect(component.photos()).toHaveLength(1200);
-      expect(text()).toContain('1200 photos with a location');
+      expect(text()).toContain('1,200 photos with a location');
       expect((fixture.nativeElement as HTMLElement).querySelector('app-paginator')).toBeNull();
       expect(sortButtons()).toHaveLength(0);
     });
@@ -1020,6 +1023,8 @@ describe('GalleryComponent', () => {
 
       actionButton(1).click();
       fixture.detectChanges();
+      button('Delete photo')!.click();
+      fixture.detectChanges();
 
       const request = http().expectOne((request) => request.url.endsWith('/users/1/photos/1/delete'));
       expect(request.request.method).toBe('POST');
@@ -1036,6 +1041,8 @@ describe('GalleryComponent', () => {
       flushPhotos(3);
 
       actionButton(1).click();
+      fixture.detectChanges();
+      button('Delete photo')!.click();
       http()
         .expectOne((request) => request.url.endsWith('/photos/1/delete'))
         .flush('down', {status: 500, statusText: 'Server Error'});
@@ -1210,7 +1217,6 @@ describe('GalleryComponent', () => {
       flushPhotos(3);
       flushMarks();
       vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
       component.toggleDuplicates();
       http()
@@ -1228,7 +1234,8 @@ describe('GalleryComponent', () => {
       expect(keep.map((button) => button.textContent?.trim())).toEqual(['/Camera Uploads', '/Photos']);
 
       keep[0].click();
-      expect(confirmSpy).toHaveBeenCalledWith('Delete the 2 copies in /Photos, and keep the ones in /Camera Uploads?');
+      fixture.detectChanges();
+      button('Delete copies')!.click();
 
       http()
         .match((request) => /\/users\/1\/photos\/[23]\/delete$/.test(request.url))
@@ -1303,7 +1310,7 @@ describe('GalleryComponent', () => {
 
       // the group is listed whole, the copy of 2019 too
       expect(copies()).toHaveLength(2);
-      expect(element.textContent).toContain('2 photos in 1 groups of copies');
+      expect(element.textContent).toContain('2 photos in 1 group of copies');
       expect(element.querySelector('.sidebar-toggle .filters-count')?.textContent).toContain('1');
       http().expectNone((request) => request.url.endsWith('/photos/duplicates') || request.url.endsWith('/photos'));
 

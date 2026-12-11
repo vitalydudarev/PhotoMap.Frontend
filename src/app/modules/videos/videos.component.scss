@@ -68,6 +68,9 @@
 .video-card {
   position: relative;
   border-radius: var(--app-radius);
+  /* Off-screen rows skip layout and paint until they come near the viewport. */
+  content-visibility: auto;
+  contain-intrinsic-size: 190px 190px;
   transition:
     transform var(--app-transition),
     box-shadow var(--app-transition);
@@ -206,41 +209,6 @@
   border-color: var(--app-accent);
   background: rgb(40 40 40 / 85%);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 30%);
-}
-
-/* Floats at the bottom of the viewport, so it stays at hand however far down the videos are selected. */
-.selection-bar {
-  position: fixed;
-  bottom: var(--app-space-5);
-  left: 50%;
-  z-index: 35;
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  max-width: calc(100vw - 2 * var(--app-space-4));
-  padding: var(--app-space-2) var(--app-space-2) var(--app-space-2) var(--app-space-4);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-pill);
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow-lg);
-  transform: translateX(-50%);
-}
-
-.selection-count {
-  margin-inline-end: var(--app-space-2);
-  font-size: var(--app-text-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Above the selection bar it is opened from. */
-.bulk-tag-editor {
-  position: fixed;
-  bottom: calc(var(--app-space-5) + 56px + var(--app-space-2));
-  left: 50%;
-  z-index: 35;
-  transform: translateX(-50%);
 }
 
 /* Nothing to point at on a touch screen, so the button and the tags stay in view there. */

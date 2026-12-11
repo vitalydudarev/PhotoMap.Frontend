@@ -5,3 +5,42 @@
   justify-content: space-between;
   gap: var(--app-space-3);
 }
+
+/* Same frame as the segmented controls the rest of the app uses, but the options are links to the source pages. */
+.source-picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  background: var(--app-surface-sunken);
+}
+
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-2);
+  min-width: 34px;
+  height: 30px;
+  padding: 0 var(--app-space-3);
+  border-radius: var(--app-radius-sm);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--app-transition),
+    color var(--app-transition),
+    box-shadow var(--app-transition);
+}
+
+.source-link:hover:not(.source-link--active) {
+  color: var(--app-fg);
+}
+
+.source-link--active {
+  background: var(--app-surface);
+  color: var(--app-fg);
+  box-shadow: var(--app-shadow-sm);
+}

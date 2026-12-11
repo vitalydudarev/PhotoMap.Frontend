@@ -1,10 +1,11 @@
 import {DatePipe} from '@angular/common';
-import {Component, computed, inject, input, output} from '@angular/core';
+import {Component, computed, inject, input, output, signal} from '@angular/core';
 import {DuplicateSection, duplicateSections} from 'src/app/core/helpers/duplicate-sections.helper';
 import {photoFolder} from 'src/app/core/helpers/photo-folder.helper';
 import {Photo, PhotoDuplicateGroup} from 'src/app/core/models/photo.model';
 import {PhotoViewerService, UNAVAILABLE_IMAGE} from 'src/app/core/services/photo-viewer.service';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
+import {ConfirmDialogComponent} from 'src/app/shared/ui/confirm/confirm-dialog.component';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {LazySrcDirective} from 'src/app/shared/ui/lazy-src/lazy-src.directive';
 
@@ -19,7 +20,7 @@ import {DuplicateSectionsComponent} from '../../shared/duplicate-sections/duplic
   selector: 'app-photo-duplicates',
   templateUrl: './photo-duplicates.component.html',
   styleUrls: ['./photo-duplicates.component.scss'],
-  imports: [ButtonDirective, DatePipe, DuplicateSectionsComponent, IconComponent, LazySrcDirective],
+  imports: [ButtonDirective, ConfirmDialogComponent, DatePipe, DuplicateSectionsComponent, IconComponent, LazySrcDirective],
 })
 export class PhotoDuplicatesComponent {
   readonly groups = input.required<readonly PhotoDuplicateGroup[]>();
@@ -34,6 +35,9 @@ export class PhotoDuplicatesComponent {
   readonly markManyAsDeleted = output<Photo[]>();
 
   readonly sections = computed(() => duplicateSections(this.groups(), (group) => group.photos, photoFolder));
+
+  /** The copies the user is about to delete to keep only one folder of a section. */
+  readonly confirmation = signal<{message: string; copies: readonly Photo[]} | null>(null);
 
   /** The viewer steps through every copy, group after group. */
   private readonly photos = computed(() => this.groups().flatMap((group) => group.photos));
@@ -68,8 +72,20 @@ export class PhotoDuplicatesComponent {
     const where = others.length === 1 ? others[0] : `${others.length} other folders`;
     const what = copies.length === 1 ? 'the copy' : `the ${copies.length} copies`;
 
-    if (confirm(`Delete ${what} in ${where}, and keep the ones in ${kept}?`)) {
-      this.markManyAsDeleted.emit(copies);
+    this.confirmation.set({
+      message: `Delete ${what} in ${where}, and keep the ones in ${kept}?`,
+      copies,
+    });
+  }
+
+  /** Deletes the copies the user agreed to delete, keeping the ones in the folder picked. */
+  confirmKeepOnly(): void {
+    const confirmation = this.confirmation();
+
+    this.confirmation.set(null);
+
+    if (confirmation) {
+      this.markManyAsDeleted.emit([...confirmation.copies]);
     }
   }
 

@@ -59,7 +59,7 @@
   flex: none;
   width: 76px;
   /* The whole height, not only what the years take, so that it tells how many months fit. */
-  height: calc(100vh - var(--app-header-height) - var(--gallery-toolbar-height, 0px));
+  height: calc(100dvh - var(--app-header-height) - var(--gallery-toolbar-height, 0px));
 }
 
 /* Fills the height left under the toolbar. */

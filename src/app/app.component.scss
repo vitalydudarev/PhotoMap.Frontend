@@ -8,6 +8,7 @@
   position: sticky;
   top: 0;
   z-index: 40;
+  padding-top: var(--app-safe-top);
   border-bottom: 1px solid var(--app-border);
   background: color-mix(in srgb, var(--app-surface) 82%, transparent);
   backdrop-filter: saturate(180%) blur(12px);
@@ -17,7 +18,7 @@
   display: flex;
   align-items: center;
   gap: var(--app-space-5);
-  height: var(--app-header-height);
+  height: 60px;
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 var(--app-space-5);
@@ -86,6 +87,10 @@
 .content {
   flex: 1;
   min-height: 0;
+}
+
+.content:focus {
+  outline: none;
 }
 
 @media (width <= 720px) {

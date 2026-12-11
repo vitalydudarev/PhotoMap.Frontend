@@ -182,6 +182,8 @@ export function createPhotoSpreadElement(
 
   const spread = document.createElement('div');
   spread.className = 'photo-spread';
+  // The list of the map opens the photos for keyboards and screen readers; the markers are for the mouse.
+  spread.setAttribute('aria-hidden', 'true');
   spread.style.gridTemplateColumns = `repeat(${columns}, ${size}px)`;
   spread.style.gap = `${SPREAD_GAP}px`;
 
@@ -319,6 +321,8 @@ export function createPhotoMarkerElement(photo: Photo, count = 1, noun: MapNoun 
   marker.className = count > 1 ? 'photo-marker photo-marker--cluster' : 'photo-marker';
   marker.style.width = `${size}px`;
   marker.style.height = `${size}px`;
+  // The list of the map opens the photos for keyboards and screen readers; the markers are for the mouse.
+  marker.setAttribute('aria-hidden', 'true');
 
   const image = document.createElement('div');
   image.className = 'photo-marker__image';

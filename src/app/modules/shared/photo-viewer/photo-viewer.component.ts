@@ -1,8 +1,20 @@
 import {DOCUMENT, DecimalPipe} from '@angular/common';
 import {httpResource} from '@angular/common/http';
-import {ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {Photo} from 'src/app/core/models/photo.model';
 import {PhotoViewerService, UNAVAILABLE_IMAGE, viewingUrl} from 'src/app/core/services/photo-viewer.service';
+import {trapFocus} from 'src/app/shared/ui/focus-trap';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
@@ -83,8 +95,9 @@ export class PhotoViewerComponent {
     effect(() => {
       const dialog = this.dialog()?.nativeElement;
 
-      // The page behind the viewer stays where it is while the viewer is open.
+      // The page behind the viewer stays where it is and out of the tab order while the viewer is open.
       this.document.body.style.overflow = dialog ? 'hidden' : '';
+      this.setPageInert(dialog !== undefined);
 
       if (dialog) {
         this.returnFocus ??= this.document.activeElement as HTMLElement | undefined;
@@ -94,6 +107,8 @@ export class PhotoViewerComponent {
         this.returnFocus = undefined;
       }
     });
+
+    inject(DestroyRef).onDestroy(() => this.setPageInert(false));
 
     effect(() => this.writeInfoOpenPreference(this.infoOpen()));
   }
@@ -130,6 +145,16 @@ export class PhotoViewerComponent {
 
   /** Keys pressed in the dialog or on its buttons; the dialog takes the focus when it opens. */
   onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      const dialog = this.dialog()?.nativeElement;
+
+      if (dialog) {
+        trapFocus(event, dialog);
+      }
+
+      return;
+    }
+
     switch (event.key) {
       case 'Escape':
         this.close();
@@ -167,6 +192,12 @@ export class PhotoViewerComponent {
 
     if (Math.abs(distance) >= SWIPE_DISTANCE) {
       this.move(distance < 0 ? 1 : -1);
+    }
+  }
+
+  private setPageInert(inert: boolean): void {
+    for (const element of this.document.querySelectorAll<HTMLElement>('app-root > header, app-root > main')) {
+      element.toggleAttribute('inert', inert);
     }
   }
 

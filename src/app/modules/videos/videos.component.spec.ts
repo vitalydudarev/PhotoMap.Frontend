@@ -921,7 +921,7 @@ describe('VideosComponent', () => {
     fixture.detectChanges();
 
     expect(getUserVideoDuplicates).toHaveBeenCalledWith(1);
-    expect(text()).toContain('1.5 KB · 2 copies');
+    expect(text()).toContain('1.5\u00a0KB · 2 copies');
     expect(text()).toContain('/Camera Uploads');
     // a group shows once, beside the folder of each of its copies
     expect(element().querySelectorAll('app-video-duplicates .card').length).toBe(1);
@@ -940,8 +940,8 @@ describe('VideosComponent', () => {
 
     expect(getUserVideoDuplicates).toHaveBeenCalledTimes(1);
     expect(getUserVideos).not.toHaveBeenCalled();
-    expect(text()).toContain('2 videos in 1 groups of copies');
-    expect(text()).not.toContain('1.5 KB');
+    expect(text()).toContain('2 videos in 1 group of copies');
+    expect(text()).not.toContain('1.5\u00a0KB');
     expect(toggle().querySelector('.filters-count')?.textContent).toContain('1');
 
     // only the years and the months of the copies are listed, with how many groups each takes
@@ -955,8 +955,8 @@ describe('VideosComponent', () => {
     component.filterUpdated(component.yearFilter, [201905]);
     fixture.detectChanges();
 
-    expect(text()).toContain('2 videos in 1 groups of copies');
-    expect(text()).toContain('1.5 KB');
+    expect(text()).toContain('2 videos in 1 group of copies');
+    expect(text()).toContain('1.5\u00a0KB');
 
     element().querySelector<HTMLButtonElement>('.filters-reset')!.click();
     fixture.detectChanges();

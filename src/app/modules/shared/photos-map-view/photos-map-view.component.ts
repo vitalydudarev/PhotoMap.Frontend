@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal} from '@angular/core';
+import {DecimalPipe} from '@angular/common';
 import {Params, Router} from '@angular/router';
 import {MapArea, formatMapArea, mapAreaContains} from 'src/app/core/models/map-area.model';
 import {Photo} from 'src/app/core/models/photo.model';
@@ -10,7 +11,7 @@ import {SegmentedComponent, SegmentedOption} from 'src/app/shared/ui/segmented/s
 import {GooglePhotoMapComponent} from './google-photo-map.component';
 import {LeafletPhotoMapComponent} from './leaflet-photo-map.component';
 import {PhotoGroupPanelComponent} from './photo-group-panel.component';
-import {GeotaggedPhoto, MapNoun, MapProvider, PhotoSelection, hasInaccurateLocation, isGeotagged} from './photo-map.model';
+import {GeotaggedPhoto, MapNoun, MapProvider, PhotoSelection, hasInaccurateLocation, isGeotagged, photoTitle} from './photo-map.model';
 
 const PROVIDER_STORAGE_KEY = 'map-provider';
 const ACCURACY_STORAGE_KEY = 'map-accuracy-areas';
@@ -27,6 +28,7 @@ const ACCURACY_STORAGE_KEY = 'map-accuracy-areas';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ButtonDirective,
+    DecimalPipe,
     GooglePhotoMapComponent,
     IconComponent,
     LeafletPhotoMapComponent,
@@ -73,6 +75,11 @@ export class PhotosMapViewComponent {
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = signal(this.readPreference(ACCURACY_STORAGE_KEY) === 'true');
 
+  /** Whether the list of the photos on the map is open, for keyboard and screen reader users. */
+  readonly listOpen = signal(false);
+
+  readonly photoTitle = photoTitle;
+
   /** The area the map shows, once it has been drawn. */
   readonly area = signal<MapArea | undefined>(undefined);
 
@@ -116,6 +123,15 @@ export class PhotosMapViewComponent {
       this.photoViewerService.open(selection.photos, selection.index);
     } else {
       this.opened.emit(selection);
+    }
+  }
+
+  /** Opens the photo of the list at `index`, as its marker would. */
+  openPhoto(index: number): void {
+    const photos = this.geotaggedPhotos();
+
+    if (photos[index]) {
+      this.openPhotos({photos, index});
     }
   }
 

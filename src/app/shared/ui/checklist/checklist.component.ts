@@ -28,9 +28,6 @@ interface ShownGroup<T> {
  * sidebar. One more checkbox at the top picks or clears them all. The heading folds the group away, and then says
  * what is picked: all, none, the one option or how many.
  *
- * As in Datadog, a checkbox adds or drops its option, while a click on the name of an option picks that one alone; a
- * click on the name of the one option picked already brings all of them back.
- *
  * A long list, such as the locations, can be searched: the options are then narrowed down to those whose name or hint
  * has the text, and the checkbox at the top picks or clears those alone.
  *
@@ -40,13 +37,11 @@ interface ShownGroup<T> {
  *
  * Options that say what they are within, such as the locations from the countries down, are narrowed down as `narrow`
  * tells: once Italy alone is picked among the countries, the cities list those of Italy alone, and a group left with
- * nothing to list is not shown. A click on the name of such an option then picks it alone among its group, keeping
- * what is picked of the groups above, so that Rome can be picked among the cities of Italy; the options of no group
- * are cleared, as they are not narrowed down.
+ * nothing to list is not shown.
  *
  * Options listed as a tree, such as the months under their years, are folded away under the option they are listed
  * under, which a chevron unfolds. Its checkbox picks or clears them all, and is checked when all of them are picked, or
- * half checked when some are; a click on its name picks it alone, with them.
+ * half checked when some are.
  *
  * Asked to fill, the list takes the height left to it, such as the rest of a sidebar, and scrolls within it.
  */
@@ -216,58 +211,7 @@ export class ChecklistComponent<T> {
     );
   }
 
-  /** Picks the option alone, or all of them back when it is the only one picked already; the checkbox itself toggles. */
-  pickOnly(option: MultiselectOption<T>, event: MouseEvent): void {
-    if (event.target instanceof HTMLInputElement) {
-      return;
-    }
-
-    // the label would otherwise pass the click on to its checkbox and toggle it
-    event.preventDefault();
-
-    if (option.group !== undefined && this.narrowing().nested) {
-      this.pickOnlyInGroup(option);
-      return;
-    }
-
-    if (this.tree()) {
-      const picked = this.narrowing().picked;
-      const onlyThis = picked.length === 1 && picked[0] === option.value;
-      const alone = [option, ...(this.children().get(option.value) ?? [])].map((candidate) => candidate.value);
-
-      this.setValue(onlyThis ? this.options().map((candidate) => candidate.value) : alone);
-      return;
-    }
-
-    const onlyThis = this.isSelected(option) && this.value().length === 1;
-    this.value.set(onlyThis ? this.options().map((candidate) => candidate.value) : [option.value]);
-  }
-
-  /**
-   * Picks the option alone among the options listed of its group, keeping what is picked of the other groups, and of
-   * those of its group not listed, and clearing the options of no group; or all those listed of its group back when it
-   * is the only one of them picked already.
-   */
-  private pickOnlyInGroup(option: MultiselectOption<T>): void {
-    const listed = this.groups().find((group) => group.name === option.group)?.options ?? [];
-    const onlyThis = this.isSelected(option) && listed.filter((candidate) => this.isSelected(candidate)).length === 1;
-
-    this.value.set(
-      this.options()
-        .filter((candidate) => {
-          if (listed.includes(candidate)) {
-            return onlyThis || candidate === option;
-          }
-
-          return candidate.group !== undefined && this.isSelected(candidate);
-          // the options of its group not listed are kept as they are, as are those of the other groups
-        })
-        .map((candidate) => candidate.value),
-    );
-  }
-
-  /**
-   * Picks or clears the options given, such as all of them, those the search finds or those of a group, keeping the
+  /** Picks or clears the options given, such as all of them, those the search finds or those of a group, keeping the
    * others as they are: picks them unless all of them are picked already.
    */
   toggleAll(shown: readonly MultiselectOption<T>[] = this.shownOptions()): void {

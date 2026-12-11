@@ -1,7 +1,7 @@
 :host {
   position: fixed;
-  inset-block-end: var(--app-space-5);
-  inset-inline-end: var(--app-space-5);
+  inset-block-end: calc(var(--app-space-5) + var(--app-safe-bottom));
+  inset-inline-end: calc(var(--app-space-5) + var(--app-safe-right));
   z-index: 50;
   display: flex;
   flex-direction: column;

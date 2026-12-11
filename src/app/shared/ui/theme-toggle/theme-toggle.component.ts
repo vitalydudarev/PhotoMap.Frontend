@@ -35,9 +35,7 @@ export class ThemeToggleComponent {
 
   readonly open = signal(false);
 
-  readonly current = computed(
-    () => this.options.find((option) => option.value === this.themeService.preference()) ?? this.options[0],
-  );
+  readonly current = computed(() => this.options.find((option) => option.value === this.themeService.preference()) ?? this.options[0]);
 
   private readonly element = inject(ElementRef<HTMLElement>);
 

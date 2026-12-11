@@ -63,6 +63,7 @@
   /* A long list, such as many years or tags, scrolls rather than pushing the other groups away. */
   max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 2px 0 var(--app-space-2);
 }
 
@@ -76,6 +77,9 @@
   color: var(--app-fg);
   font-size: var(--app-text-sm);
   cursor: pointer;
+  /* Off-screen rows of a long list skip layout and paint until they come near the viewport. */
+  content-visibility: auto;
+  contain-intrinsic-size: 30px;
 }
 
 .option:hover {

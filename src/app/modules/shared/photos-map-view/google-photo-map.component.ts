@@ -103,7 +103,7 @@ class ObservedSuperClusterAlgorithm extends SuperClusterAlgorithm {
 @Component({
   selector: 'app-google-photo-map',
   template: `
-    <div #map class="photo-map"></div>
+    <div #map class="photo-map" role="region" [attr.aria-label]="noun() + ' map'"></div>
     @if (error(); as error) {
       <p class="photo-map-error" role="alert">{{ error }}</p>
     }

@@ -13,7 +13,8 @@
     (touchend)="onTouchEnd($event)"
   >
     <header class="bar">
-      <span class="counter">{{ index() + 1 }} / {{ photos().length }}</span>
+      <span class="app-visually-hidden">Photo {{ index() + 1 }} of {{ photos().length }}</span>
+      <span class="counter" aria-hidden="true">{{ index() + 1 }} / {{ photos().length }}</span>
       <span class="name" [title]="photo.fileName">{{ photo.fileName }}</span>
       <div class="actions">
         <button
@@ -34,7 +35,7 @@
       </div>
     </header>
 
-    <button class="control nav" type="button" aria-label="Previous photo" [disabled]="index() === 0" (click)="move(-1)">
+    <button class="control nav nav--prev" type="button" aria-label="Previous photo" [disabled]="index() === 0" (click)="move(-1)">
       <app-icon name="chevron-left" [size]="24" />
     </button>
 
@@ -48,6 +49,8 @@
             [class.photo--loading]="status() === 'loading'"
             [src]="viewingUrl(photo)"
             [alt]="photo.fileName"
+            fetchpriority="high"
+            decoding="async"
             (load)="onLoad()"
             (error)="onError(photo)"
           />
@@ -72,7 +75,13 @@
       }
     </figure>
 
-    <button class="control nav" type="button" aria-label="Next photo" [disabled]="index() === photos().length - 1" (click)="move(1)">
+    <button
+      class="control nav nav--next"
+      type="button"
+      aria-label="Next photo"
+      [disabled]="index() === photos().length - 1"
+      (click)="move(1)"
+    >
       <app-icon name="chevron-right" [size]="24" />
     </button>
 

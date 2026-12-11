@@ -1,3 +1,4 @@
+import {DecimalPipe} from '@angular/common';
 import {Component, input, output} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Router, provideRouter} from '@angular/router';
@@ -62,7 +63,7 @@ describe('PhotosMapViewComponent', () => {
       providers: [provideRouter([])],
     })
       .overrideComponent(PhotosMapViewComponent, {
-        set: {imports: [ButtonDirective, IconComponent, MapStubComponent, PhotoGroupPanelComponent, SegmentedComponent]},
+        set: {imports: [ButtonDirective, DecimalPipe, IconComponent, MapStubComponent, PhotoGroupPanelComponent, SegmentedComponent]},
       })
       .compileComponents();
 

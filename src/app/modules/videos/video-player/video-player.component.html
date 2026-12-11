@@ -10,7 +10,8 @@
     (keydown)="onKeydown($event)"
   >
     <header class="bar">
-      <span class="counter">{{ index()! + 1 }} / {{ videos().length }}</span>
+      <span class="app-visually-hidden">Video {{ index()! + 1 }} of {{ videos().length }}</span>
+      <span class="counter" aria-hidden="true">{{ index()! + 1 }} / {{ videos().length }}</span>
       <span class="name" [title]="video.fileName">{{ video.fileName }}</span>
       <div class="actions">
         <button class="control" type="button" aria-label="Close" (click)="close()">
@@ -19,7 +20,7 @@
       </div>
     </header>
 
-    <button class="control nav" type="button" aria-label="Previous video" [disabled]="index() === 0" (click)="move(-1)">
+    <button class="control nav nav--prev" type="button" aria-label="Previous video" [disabled]="index() === 0" (click)="move(-1)">
       <app-icon name="chevron-left" [size]="24" />
     </button>
 
@@ -38,7 +39,7 @@
           controls
           autoplay
           playsinline
-          preload="auto"
+          preload="metadata"
           (canplay)="onCanPlay()"
           (error)="onError()"
         ></video>
@@ -49,7 +50,13 @@
       }
     </div>
 
-    <button class="control nav" type="button" aria-label="Next video" [disabled]="index() === videos().length - 1" (click)="move(1)">
+    <button
+      class="control nav nav--next"
+      type="button"
+      aria-label="Next video"
+      [disabled]="index() === videos().length - 1"
+      (click)="move(1)"
+    >
       <app-icon name="chevron-right" [size]="24" />
     </button>
   </div>

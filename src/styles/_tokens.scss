@@ -31,7 +31,13 @@
   --app-radius-lg: 14px;
   --app-radius-pill: 999px;
 
-  --app-header-height: 60px;
+  /* Safe areas for full-bleed layouts; the viewport opts into them with `viewport-fit=cover`. */
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-right: env(safe-area-inset-right, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-safe-left: env(safe-area-inset-left, 0px);
+
+  --app-header-height: calc(60px + var(--app-safe-top));
 
   --app-transition: 140ms cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -45,7 +51,7 @@
 
   --app-fg: #16181d;
   --app-fg-muted: #5c636e;
-  --app-fg-subtle: #8a919c;
+  --app-fg-subtle: #68707c;
 
   --app-accent: #4f46e5;
   --app-accent-hover: #4338ca;
@@ -82,7 +88,7 @@
 
   --app-fg: #e9ecef;
   --app-fg-muted: #9aa2ad;
-  --app-fg-subtle: #6d7581;
+  --app-fg-subtle: #828b98;
 
   --app-accent: #6366f1;
   --app-accent-hover: #7c7ff5;

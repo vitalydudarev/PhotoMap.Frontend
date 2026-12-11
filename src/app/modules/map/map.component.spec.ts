@@ -1,4 +1,4 @@
-import {Location} from '@angular/common';
+import {DecimalPipe, Location} from '@angular/common';
 import {Component, input, output} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, Params, convertToParamMap, provideRouter} from '@angular/router';
@@ -12,6 +12,7 @@ import {PhotoLocation} from '../../core/models/photo-location.model';
 import {Photo} from '../../core/models/photo.model';
 import {UserPhotosService} from '../../core/services/user-photos.service';
 import {UsersPhotoSourcesClient} from '../../shared/models/photomap-backend.swagger';
+import {ButtonDirective} from '../../shared/ui/button/button.directive';
 import {FilterPanelComponent} from '../shared/filter-panel/filter-panel.component';
 import {IconComponent} from '../../shared/ui/icon/icon.component';
 import {SpinnerComponent} from '../../shared/ui/spinner/spinner.component';
@@ -164,7 +165,7 @@ describe('MapComponent', () => {
         },
       ],
     }).overrideComponent(MapComponent, {
-      set: {imports: [FilterPanelComponent, IconComponent, MapViewStubComponent, SpinnerComponent]},
+      set: {imports: [ButtonDirective, DecimalPipe, FilterPanelComponent, IconComponent, MapViewStubComponent, SpinnerComponent]},
     });
   });
 

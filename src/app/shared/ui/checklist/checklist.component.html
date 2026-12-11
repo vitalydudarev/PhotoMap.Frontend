@@ -15,6 +15,8 @@
     <input
       type="search"
       class="search"
+      name="filter-search"
+      autocomplete="off"
       [attr.aria-label]="'Search ' + label()"
       [attr.aria-controls]="listId"
       placeholder="Search"
@@ -92,6 +94,8 @@
               <input
                 type="search"
                 class="search search--group"
+                name="filter-search"
+                autocomplete="off"
                 [attr.aria-label]="'Search ' + group.name"
                 [attr.aria-controls]="group.id"
                 [placeholder]="'Search ' + group.name.toLocaleLowerCase()"
@@ -125,10 +129,7 @@
 }
 
 <ng-template #row let-option>
-  <!-- the checkbox adds or drops the option, while the rest of the row picks it alone: a shortcut for the mouse,
-       since the keyboard reaches the checkbox -->
-  <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-  <label class="option" (click)="pickOnly(option, $event)">
+  <label class="option">
     <input type="checkbox" [checked]="isSelected(option)" [indeterminate]="isPartlySelected(option)" (change)="toggle(option)" />
     <!-- a long label, such as a folder, is cut short, so the whole of it shows on hover -->
     <span class="option-label" [title]="option.hint ? option.label + ', ' + option.hint : option.label"

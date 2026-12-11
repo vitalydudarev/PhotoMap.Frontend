@@ -7,6 +7,7 @@ import {UserPhotoSourceDto, UsersPhotoSourcesClient} from 'src/app/shared/models
 import {AlertComponent} from 'src/app/shared/ui/alert/alert.component';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
 import {CardComponent} from 'src/app/shared/ui/card/card.component';
+import {ConfirmDialogComponent} from 'src/app/shared/ui/confirm/confirm-dialog.component';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {ProgressBarComponent} from 'src/app/shared/ui/progress-bar/progress-bar.component';
 import {SegmentedComponent, SegmentedOption} from 'src/app/shared/ui/segmented/segmented.component';
@@ -32,7 +33,6 @@ import {
 import {FailedFile} from '../../core/models/failed-file.model';
 import {FailedPreview} from '../../core/models/failed-preview.model';
 import {CameraUploadsProcessingCommand, CameraUploadsService} from '../../core/services/camera-uploads.service';
-import {DataService} from '../../core/services/data.service';
 import {FailedPreviewsService} from '../../core/services/failed-previews.service';
 import {NotificationHubService} from '../../core/services/notification-hub.service';
 import {OtherUploadsProcessingCommand, OtherUploadsService} from '../../core/services/other-uploads.service';
@@ -212,6 +212,7 @@ const USER_ID = 1;
     AlertComponent,
     ButtonDirective,
     CardComponent,
+    ConfirmDialogComponent,
     IconComponent,
     NgTemplateOutlet,
     ProgressBarComponent,
@@ -227,6 +228,9 @@ export class PhotoSourcePageComponent implements OnInit {
   readonly failedPreviews = signal<readonly FailedPreview[] | undefined>(undefined);
   readonly isLoadingFailedPreviews = signal(false);
   readonly hasMissingPreviews = computed(() => this.failedPreviews()?.some((failedPreview) => !failedPreview.previewUrl) ?? false);
+
+  /** The destructive action waiting for the user to agree to it. */
+  readonly confirmation = signal<{heading: string; message: string; confirmLabel: string; action: () => void} | null>(null);
 
   readonly failedPreviewOrigins: Record<FailedPreview['origin'], string> = {
     Processing: 'Processing',
@@ -309,7 +313,6 @@ export class PhotoSourcePageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
-  private readonly dataService = inject(DataService);
   private readonly authService = inject(PhotoSourceAuthService);
   private readonly hubService = inject(NotificationHubService);
   private readonly usersPhotoSourcesClient = inject(UsersPhotoSourcesClient);
@@ -707,11 +710,14 @@ export class PhotoSourcePageComponent implements OnInit {
       });
   }
 
-  deleteVideoData(source: SourceView): void {
-    if (!confirm(`Delete the videos imported from ${source.name} and start over?`)) {
-      return;
-    }
+  /** Asks before deleting the videos imported from one source. */
+  askDeleteVideoData(source: SourceView): void {
+    this.askConfirmation('Delete videos', `Delete the videos imported from ${source.name} and start over?`, 'Delete videos', () =>
+      this.deleteVideoData(source),
+    );
+  }
 
+  deleteVideoData(source: SourceView): void {
     this.videosService
       .deleteData(USER_ID, source.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -724,15 +730,21 @@ export class PhotoSourcePageComponent implements OnInit {
       });
   }
 
+  /** Asks before deleting the camera uploads imported from one source. */
+  askDeleteCameraUploadsData(source: SourceView): void {
+    this.askConfirmation(
+      'Delete camera uploads',
+      `Delete the camera uploads imported from ${source.name} and start over?`,
+      'Delete camera uploads',
+      () => this.deleteCameraUploadsData(source),
+    );
+  }
+
   /**
    * Deletes the camera uploads imported from one source so far, leaving its other uploads. The backend keeps the
    * authorization, so they can be imported again from the beginning.
    */
   deleteCameraUploadsData(source: SourceView): void {
-    if (!confirm(`Delete the camera uploads imported from ${source.name} and start over?`)) {
-      return;
-    }
-
     this.cameraUploadsService
       .deleteData(USER_ID, source.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -745,12 +757,18 @@ export class PhotoSourcePageComponent implements OnInit {
       });
   }
 
+  /** Asks before deleting the other uploads imported from one source. */
+  askDeleteOtherUploadsData(source: SourceView): void {
+    this.askConfirmation(
+      'Delete other uploads',
+      `Delete the other uploads imported from ${source.name} and start over?`,
+      'Delete other uploads',
+      () => this.deleteOtherUploadsData(source),
+    );
+  }
+
   /** Deletes the other uploads imported from one source so far, leaving its camera uploads. */
   deleteOtherUploadsData(source: SourceView): void {
-    if (!confirm(`Delete the other uploads imported from ${source.name} and start over?`)) {
-      return;
-    }
-
     this.otherUploadsService
       .deleteData(USER_ID, source.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -767,21 +785,16 @@ export class PhotoSourcePageComponent implements OnInit {
       });
   }
 
-  deleteAllData(): void {
-    if (!confirm('Delete the photos imported from every source?')) {
-      return;
-    }
+  /** Runs the action the user agreed to, and closes the dialog. */
+  confirmPending(): void {
+    const pending = this.confirmation();
 
-    this.dataService
-      .deleteAllData()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.toastService.success('Data deleted.');
-          this.load();
-        },
-        error: (error) => this.toastService.error('Failed to delete data.', error),
-      });
+    this.confirmation.set(null);
+    pending?.action();
+  }
+
+  private askConfirmation(heading: string, message: string, confirmLabel: string, action: () => void): void {
+    this.confirmation.set({heading, message, confirmLabel, action});
   }
 
   private load(): void {
@@ -1196,7 +1209,7 @@ function fileSizeLabel(bytes: number): string {
     unit++;
   }
 
-  return `${unit === 0 ? size : size.toLocaleString(undefined, {maximumFractionDigits: 1})} ${units[unit]}`;
+  return `${unit === 0 ? size : size.toLocaleString('en-US', {maximumFractionDigits: 1})}\u00a0${units[unit]}`;
 }
 
 function countLabel(count: number, noun: string): string {

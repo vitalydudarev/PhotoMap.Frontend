@@ -15,7 +15,6 @@ import {
   SourceDownloadStatus,
 } from '../../core/models/source-download.model';
 import {CameraUploadsProcessingCommand, CameraUploadsService} from '../../core/services/camera-uploads.service';
-import {DataService} from '../../core/services/data.service';
 import {FailedPreviewsService} from '../../core/services/failed-previews.service';
 import {NotificationHubService} from '../../core/services/notification-hub.service';
 import {OtherUploadsProcessingCommand, OtherUploadsService} from '../../core/services/other-uploads.service';
@@ -42,7 +41,6 @@ describe('PhotoSourcePageComponent', () => {
   let hubErrors: Subject<HubError>;
   let runCameraUploadsCommand: ReturnType<typeof vi.fn>;
   let deleteCameraUploadsData: ReturnType<typeof vi.fn>;
-  let deleteAllData: ReturnType<typeof vi.fn>;
   let getCameraUploadsStatus: ReturnType<typeof vi.fn>;
   let sourceProgress: Record<number, PhotoSourceProgress>;
   let startAuthorization: ReturnType<typeof vi.fn>;
@@ -94,9 +92,9 @@ describe('PhotoSourcePageComponent', () => {
   const tabLabels = () => [...page().querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => tab.textContent?.trim());
   const button = (label: string, container: HTMLElement = page()) =>
     [...container.querySelectorAll<HTMLButtonElement>('button')].find((candidate) => candidate.textContent?.includes(label));
-  /** The camera uploads Sync, told apart from Sync local. */
+  /** The camera uploads Sync, told apart from Download missing files. */
   const syncButton = (container: HTMLElement = page()) =>
-    [...container.querySelectorAll<HTMLButtonElement>('button')].find((candidate) => candidate.textContent?.trim() === 'Sync');
+    [...container.querySelectorAll<HTMLButtonElement>('button')].find((candidate) => candidate.textContent?.trim() === 'Sync new uploads');
 
   /** Opens the page of the source, on the tab given. */
   const build = (sourceName = 'Dropbox', tab?: SourceTab) => {
@@ -155,7 +153,6 @@ describe('PhotoSourcePageComponent', () => {
     hubErrors = new Subject<HubError>();
     runCameraUploadsCommand = vi.fn(() => of(undefined));
     deleteCameraUploadsData = vi.fn(() => of(undefined));
-    deleteAllData = vi.fn(() => of(undefined));
     sourceProgress = {};
     failedFiles = {};
     otherUploadsFailedFiles = {};
@@ -168,7 +165,6 @@ describe('PhotoSourcePageComponent', () => {
 
       return of(sourceProgress[sourceId] ?? {status: source?.status ?? 1, totalCount: 0, processedCount: 0, failedCount: 0});
     });
-    vi.stubGlobal('confirm', () => true);
     startAuthorization = vi.fn(() => of());
     completeAuthorization = vi.fn(() => of(true));
     videoProgress = new Subject<HubProgress>();
@@ -253,7 +249,6 @@ describe('PhotoSourcePageComponent', () => {
           },
         },
         {provide: PhotoSourceAuthService, useValue: {startAuthorization, completeAuthorization}},
-        {provide: DataService, useValue: {deleteAllData}},
         {
           provide: NotificationHubService,
           useValue: {
@@ -698,30 +693,30 @@ describe('PhotoSourcePageComponent', () => {
         sourceProgress[DROPBOX] = {status: 3, totalCount: 200, processedCount: 200, failedCount: 0};
         build('Dropbox');
 
-        expect(button('Sync local', panel())!.parentElement).toBe(syncButton(panel())!.parentElement);
+        expect(button('Download missing files', panel())!.parentElement).toBe(syncButton(panel())!.parentElement);
 
         sourceProgress[DROPBOX] = {status: 1, totalCount: 0, processedCount: 0, failedCount: 0};
         build('Dropbox');
 
         expect(syncButton(panel())).toBeUndefined();
-        expect(button('Sync local', panel())).toBeTruthy();
+        expect(button('Download missing files', panel())).toBeTruthy();
       });
 
       it('should not offer Sync local for a source not connected', () => {
         build('Yandex.Disk');
 
-        expect(button('Sync local', panel())).toBeUndefined();
+        expect(button('Download missing files', panel())).toBeUndefined();
       });
 
       it('should download all the files of the camera uploads folder missing from the downloads folder', () => {
         build('Dropbox');
 
-        button('Sync local', panel())!.click();
+        button('Download missing files', panel())!.click();
         fixture.detectChanges();
 
         expect(startDownload).toHaveBeenCalledWith(1, DROPBOX, SourceDownloadContent.All);
         expect(view().download.isRunning).toBe(true);
-        expect(button('Syncing local', panel())!.disabled).toBe(true);
+        expect(button('Downloading missing files', panel())!.disabled).toBe(true);
       });
 
       it('should show the files found missing, with what has become of each, as the download goes', () => {
@@ -732,8 +727,8 @@ describe('PhotoSourcePageComponent', () => {
         fixture.detectChanges();
 
         expect(localSyncRows()).toEqual([
-          ['1', 'a.jpg', '1.5 KB', 'Downloaded', '—'],
-          ['2', 'b.jpg', '1.5 KB', 'Pending', '—'],
+          ['1', 'a.jpg', '1.5\u00a0KB', 'Downloaded', '—'],
+          ['2', 'b.jpg', '1.5\u00a0KB', 'Pending', '—'],
         ]);
         expect(localSyncTable()!.caption!.textContent).toContain('1 to go');
 
@@ -745,7 +740,7 @@ describe('PhotoSourcePageComponent', () => {
         downloadProgress.next({sourceId: DROPBOX, status: 'Done', processed: 2, failed: 1, total: 3});
         fixture.detectChanges();
 
-        expect(localSyncRows()[1]).toEqual(['2', 'b.jpg', '1.5 KB', 'Failed', 'The connection was reset.']);
+        expect(localSyncRows()[1]).toEqual(['2', 'b.jpg', '1.5\u00a0KB', 'Failed', 'The connection was reset.']);
         expect(localSyncTable()!.caption!.textContent?.replace(/\s+/g, ' ')).toContain('2 files were missing · 1 downloaded · 1 failed');
       });
 
@@ -819,6 +814,8 @@ describe('PhotoSourcePageComponent', () => {
 
       progress.next({sourceId: DROPBOX, status: 'Stopped', processed: 25, failed: 5, total: 100});
       button('Delete data', panel())!.click();
+      fixture.detectChanges();
+      button('Delete camera uploads', page())!.click();
 
       expect(deleteCameraUploadsData).toHaveBeenCalledWith(1, DROPBOX);
       expect(view().statusLabel).toBe('Not started');
@@ -831,23 +828,18 @@ describe('PhotoSourcePageComponent', () => {
       expect(button('Delete the data of all sources')).toBeUndefined();
     });
 
-    it('should delete the data of all the sources', () => {
-      build('Dropbox');
-
-      component.deleteAllData();
-
-      expect(deleteAllData).toHaveBeenCalled();
-    });
-
     it('should keep the data when the deletion is not confirmed', () => {
-      vi.stubGlobal('confirm', () => false);
       build('Dropbox');
 
-      component.deleteCameraUploadsData(view());
-      component.deleteAllData();
+      button('Delete data', panel())!.click();
+      fixture.detectChanges();
 
       expect(deleteCameraUploadsData).not.toHaveBeenCalled();
-      expect(deleteAllData).not.toHaveBeenCalled();
+
+      button('Cancel', page())!.click();
+      fixture.detectChanges();
+
+      expect(page().querySelector('app-confirm-dialog dialog[open]')).toBeNull();
     });
 
     it('should not offer to delete the data while the source is being processed', () => {
@@ -1063,41 +1055,43 @@ describe('PhotoSourcePageComponent', () => {
         otherUploadsSourceProgress[YANDEX_DISK] = {status: 3, totalCount: 500, processedCount: 500, failedCount: 0};
         build('Yandex.Disk', 'other-uploads');
 
-        expect(button('Sync local', otherUploadsSection()!)!.parentElement).toBe(syncButton(otherUploadsSection()!)!.parentElement);
+        expect(button('Download missing files', otherUploadsSection()!)!.parentElement).toBe(
+          syncButton(otherUploadsSection()!)!.parentElement,
+        );
 
         otherUploadsSourceProgress[YANDEX_DISK] = {status: 1, totalCount: 0, processedCount: 0, failedCount: 0};
         build('Yandex.Disk', 'other-uploads');
 
         expect(syncButton(otherUploadsSection()!)).toBeUndefined();
-        expect(button('Sync local', otherUploadsSection()!)).toBeTruthy();
+        expect(button('Download missing files', otherUploadsSection()!)).toBeTruthy();
       });
 
       it('should download the other uploads missing from the folders folder, by the folder download', () => {
         build('Yandex.Disk', 'other-uploads');
 
-        button('Sync local', otherUploadsSection()!)!.click();
+        button('Download missing files', otherUploadsSection()!)!.click();
         fixture.detectChanges();
 
         expect(startOtherUploadsDownload).toHaveBeenCalledWith(1, YANDEX_DISK, true);
         expect(startDownload).not.toHaveBeenCalled();
         expect(view().folderDownload!.isRunning).toBe(true);
         expect(view().folderDownload!.choiceLabel).toBe('Photos and videos of the other uploads');
-        expect(button('Syncing local (with videos)', otherUploadsSection()!)!.disabled).toBe(true);
+        expect(button('Downloading missing files', otherUploadsSection()!)!.disabled).toBe(true);
       });
 
       it('should not offer Sync local while a folder is being downloaded', () => {
         folderDownloadStatuses[YANDEX_DISK] = {status: 2, folder: 'disk:/Photos'};
         build('Yandex.Disk', 'other-uploads');
 
-        const syncLocal = button('Sync local', otherUploadsSection()!)!;
+        const syncLocal = button('Download missing files', otherUploadsSection()!)!;
         expect(syncLocal.disabled).toBe(true);
-        expect(syncLocal.textContent?.trim()).toBe('Sync local (with videos)');
+        expect(syncLocal.textContent?.trim()).toBe('Download missing files');
         expect(otherUploadsSection()!.querySelector('table.local-sync-table')).toBeNull();
       });
 
       it('should show the photos found missing, in the folders of their paths, as the download goes', () => {
         build('Yandex.Disk', 'other-uploads');
-        button('Sync local', otherUploadsSection()!)!.click();
+        button('Download missing files', otherUploadsSection()!)!.click();
 
         folderMissingDownloads[YANDEX_DISK] = [
           missingPhoto('disk:/Photos/2020/a.jpg', 'Downloaded'),
@@ -1108,8 +1102,8 @@ describe('PhotoSourcePageComponent', () => {
 
         expect(getMissingDownloads).toHaveBeenLastCalledWith(1, YANDEX_DISK, 'chosen-folder');
         expect(localSyncRows()).toEqual([
-          ['1', 'disk:/Photos/2020/a.jpg', '2 KB', 'Downloaded', '—'],
-          ['2', 'disk:/Trips/b.jpg', '2 KB', 'Failed', 'The connection was reset.'],
+          ['1', 'disk:/Photos/2020/a.jpg', '2\u00a0KB', 'Downloaded', '—'],
+          ['2', 'disk:/Trips/b.jpg', '2\u00a0KB', 'Failed', 'The connection was reset.'],
         ]);
       });
 
@@ -1160,6 +1154,8 @@ describe('PhotoSourcePageComponent', () => {
       build('Yandex.Disk', 'other-uploads');
 
       button('Delete data', otherUploadsSection()!)!.click();
+      fixture.detectChanges();
+      button('Delete other uploads', page())!.click();
 
       expect(deleteOtherUploadsData).toHaveBeenCalledWith(1, YANDEX_DISK);
       expect(deleteCameraUploadsData).not.toHaveBeenCalled();

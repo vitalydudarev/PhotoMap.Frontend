@@ -1,7 +1,7 @@
 <div class="app-stack">
   <header>
     <div class="page-heading">
-      <h2 class="source-title">{{ sourceName() }}</h2>
+      <h2 class="source-title" translate="no">{{ sourceName() }}</h2>
       @if (source(); as source) {
         @if (source.isAuthorized) {
           <span class="app-badge app-badge--success">
@@ -52,10 +52,10 @@
         @case ('camera-uploads') {
           <section class="subsection camera-uploads" [attr.aria-labelledby]="'camera-uploads-' + source.id">
             <div class="subsection-header">
-              <h2 class="subsection-title" [id]="'camera-uploads-' + source.id">
+              <h3 class="subsection-title" [id]="'camera-uploads-' + source.id">
                 <app-icon name="image" [size]="16" />
                 Camera uploads
-              </h2>
+              </h3>
               <span class="app-badge" [class.app-badge--accent]="source.isRunning">{{ source.statusLabel }}</span>
             </div>
             <p class="subsection-hint">
@@ -119,7 +119,7 @@
                 appButton="ghost"
                 type="button"
                 [disabled]="source.isRunning"
-                (click)="deleteCameraUploadsData(source)"
+                (click)="askDeleteCameraUploadsData(source)"
               >
                 <app-icon name="trash" [size]="16" />
                 Delete data
@@ -146,7 +146,7 @@
                     (click)="syncCameraUploads(source)"
                   >
                     <app-icon name="sync" [size]="16" />
-                    Sync
+                    Sync new uploads
                   </button>
                 }
                 <button
@@ -157,31 +157,22 @@
                   (click)="syncLocal(source)"
                 >
                   <app-icon name="download" [size]="16" />
-                  {{ source.download.isRunning ? 'Syncing local…' : 'Sync local' }}
+                  {{ source.download.isRunning ? 'Downloading missing files…' : 'Download missing files' }}
                 </button>
               </div>
             }
 
             <ng-container *ngTemplateOutlet="localSync; context: {$implicit: source.download}" />
           </section>
-
-          <!-- Hidden for now: deletes the data of every source, not only of this page's.
-          <div class="app-actions all-data-actions">
-            <button class="danger-action" appButton="ghost" type="button" [disabled]="isAnyRunning()" (click)="deleteAllData()">
-              <app-icon name="trash" [size]="16" />
-              Delete the data of all sources
-            </button>
-          </div>
-          -->
         }
         @case ('other-uploads') {
           @if (source.otherUploads; as otherUploads) {
             <section class="subsection other-uploads" [attr.aria-labelledby]="'other-uploads-' + source.id">
               <div class="subsection-header">
-                <h2 class="subsection-title" [id]="'other-uploads-' + source.id">
+                <h3 class="subsection-title" [id]="'other-uploads-' + source.id">
                   <app-icon name="image" [size]="16" />
                   Other uploads
-                </h2>
+                </h3>
                 <span class="app-badge" [class.app-badge--accent]="otherUploads.isRunning">{{ otherUploads.statusLabel }}</span>
               </div>
               <p class="subsection-hint">
@@ -254,7 +245,7 @@
                   appButton="ghost"
                   type="button"
                   [disabled]="otherUploads.isRunning"
-                  (click)="deleteOtherUploadsData(source)"
+                  (click)="askDeleteOtherUploadsData(source)"
                 >
                   <app-icon name="trash" [size]="16" />
                   Delete data
@@ -284,10 +275,10 @@
                       (click)="syncOtherUploads(source)"
                     >
                       <app-icon name="sync" [size]="16" />
-                      Sync
+                      Sync new uploads
                     </button>
                   }
-                  <!-- TEMPORARY: downloads the videos too, which the other uploads do not import; to be removed -->
+                  <!-- Downloads the videos too, which the other uploads do not import. -->
                   @if (source.folderDownload; as folderDownload) {
                     <button
                       appButton="outline"
@@ -298,9 +289,7 @@
                     >
                       <app-icon name="download" [size]="16" />
                       {{
-                        folderDownload.isRunning && folderDownload.otherUploads
-                          ? 'Syncing local (with videos)…'
-                          : 'Sync local (with videos)'
+                        folderDownload.isRunning && folderDownload.otherUploads ? 'Downloading missing files…' : 'Download missing files'
                       }}
                     </button>
                   }
@@ -318,10 +307,10 @@
           @if (source.videos; as videos) {
             <section class="subsection videos" [attr.aria-labelledby]="'videos-' + source.id">
               <div class="subsection-header">
-                <h2 class="subsection-title" [id]="'videos-' + source.id">
+                <h3 class="subsection-title" [id]="'videos-' + source.id">
                   <app-icon name="video" [size]="16" />
                   Videos
-                </h2>
+                </h3>
                 <span class="app-badge" [class.app-badge--accent]="videos.isRunning">{{ videos.statusLabel }}</span>
               </div>
               <p class="subsection-hint">
@@ -385,7 +374,7 @@
                   appButton="ghost"
                   type="button"
                   [disabled]="videos.isRunning"
-                  (click)="deleteVideoData(source)"
+                  (click)="askDeleteVideoData(source)"
                 >
                   <app-icon name="trash" [size]="16" />
                   Delete videos
@@ -413,10 +402,10 @@
         @case ('failed-previews') {
           <section class="subsection failed-previews" [attr.aria-labelledby]="'failed-previews-' + source.id">
             <div class="subsection-header">
-              <h2 class="subsection-title" [id]="'failed-previews-' + source.id">
+              <h3 class="subsection-title" [id]="'failed-previews-' + source.id">
                 <app-icon name="alert-triangle" [size]="16" />
                 Failed previews
-              </h2>
+              </h3>
               @if (failedPreviews(); as failedPreviews) {
                 <span class="app-badge">{{ failedPreviews.length.toLocaleString() }}</span>
               }
@@ -439,7 +428,13 @@
                     <li class="preview-card">
                       @if (failedPreview.previewUrl) {
                         <a class="preview-image" [href]="failedPreview.previewUrl" target="_blank" rel="noopener">
-                          <img [src]="failedPreview.previewUrl" [alt]="'Preview of ' + failedPreview.fileName" loading="lazy" />
+                          <img
+                            [src]="failedPreview.previewUrl"
+                            [alt]="'Preview of ' + failedPreview.fileName"
+                            width="320"
+                            height="240"
+                            loading="lazy"
+                          />
                         </a>
                       } @else {
                         <div class="preview-image preview-image--missing">
@@ -489,10 +484,22 @@
     </app-card>
   } @else {
     <app-card>
-      <p class="app-empty">The backend has no photo source named {{ sourceName() }}.</p>
+      <p class="app-empty">
+        The backend has no photo source named {{ sourceName() }}. Check that the backend is running and that the source is configured.
+      </p>
     </app-card>
   }
 </div>
+
+@if (confirmation(); as pending) {
+  <app-confirm-dialog
+    [heading]="pending.heading"
+    [message]="pending.message"
+    [confirmLabel]="pending.confirmLabel"
+    (confirmed)="confirmPending()"
+    (closed)="confirmation.set(null)"
+  />
+}
 
 <ng-template #downloadSection let-source let-download="download">
   @let chosenFolder = download.kind === 'chosen-folder';
@@ -500,10 +507,10 @@
 
   <section class="subsection download" [class.folder-download]="chosenFolder" [attr.aria-labelledby]="headingId">
     <div class="subsection-header">
-      <h2 class="subsection-title" [id]="headingId">
+      <h3 class="subsection-title" [id]="headingId">
         <app-icon name="download" [size]="16" />
         {{ chosenFolder ? 'Download a folder' : 'Download' }}
-      </h2>
+      </h3>
       <span class="app-badge" [class.app-badge--accent]="download.isRunning">{{ download.statusLabel }}</span>
     </div>
     <p class="subsection-hint">
@@ -525,7 +532,8 @@
         <input
           class="folder-input"
           type="text"
-          placeholder="disk:/Photos/2020"
+          name="folder"
+          placeholder="disk:/Photos/…"
           autocomplete="off"
           spellcheck="false"
           [value]="download.folder"
@@ -656,7 +664,7 @@
         <tr>
           <th scope="col" class="numeric"><abbr title="Number">No.</abbr></th>
           <th scope="col">File</th>
-          <th scope="col">Failed at</th>
+          <th scope="col">Failed during</th>
           <th scope="col">Error</th>
           <th scope="col" class="numeric">Attempts</th>
         </tr>
@@ -678,20 +686,20 @@
 
 <!--
   The files the last download has found missing from the folder of the backend it saves to, with what has become of
-  each, which Sync local starts: the files of the camera uploads folder, missing from downloads, or the photos and videos of the
-  other uploads, missing from folders.
+  each, which Download missing files starts: the files of the camera uploads folder, missing from downloads, or the
+  photos and videos of the other uploads, missing from folders.
 -->
 <ng-template #localSync let-download>
   @if (download.isRunning || download.missingFiles.length > 0 || (download.hasRun && download.total > 0)) {
     <hr class="failed-photos-separator" />
     <div class="local-sync">
-      <h3 class="local-sync-title">Local sync</h3>
+      <h4 class="local-sync-title">Local sync</h4>
       @if (download.targetFolder) {
         <p class="local-sync-folder">{{ download.targetFolder }}</p>
       }
 
       @if (download.error) {
-        <app-alert tone="danger" heading="Sync local failed">{{ download.error }}</app-alert>
+        <app-alert tone="danger" heading="Downloading missing files failed">{{ download.error }}</app-alert>
       }
 
       @if (download.isRunning) {

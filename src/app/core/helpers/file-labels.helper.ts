@@ -23,5 +23,5 @@ export function sizeLabel(bytes: number): string {
     unit++;
   }
 
-  return `${unit === 0 ? size : size.toFixed(1)} ${units[unit]}`;
+  return `${unit === 0 ? size : size.toFixed(1)}\u00a0${units[unit]}`;
 }

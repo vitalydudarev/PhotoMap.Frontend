@@ -1,4 +1,6 @@
 <div class="map-page sidebar-page">
+  <h1 class="app-visually-hidden">Map</h1>
+
   @if (sidebarOpen()) {
     <!-- on a narrow screen the sidebar slides over the map, and a click beside it closes it -->
     <button type="button" class="sidebar-backdrop" tabindex="-1" aria-hidden="true" (click)="sidebarOpen.set(false)"></button>
@@ -37,7 +39,7 @@
           </button>
 
           @if (!loading() && !failed()) {
-            <span class="summary">{{ photos().length }} {{ photos().length === 1 ? 'photo' : 'photos' }}</span>
+            <span class="summary">{{ photos().length | number }} {{ photos().length === 1 ? 'photo' : 'photos' }}</span>
           }
         </div>
       </div>
@@ -50,7 +52,8 @@
       </div>
     } @else if (failed()) {
       <div class="state">
-        <p>The photos could not be loaded.</p>
+        <p>The photos could not be loaded. Check the connection and try again.</p>
+        <button appButton="outline" type="button" (click)="retry()">Try again</button>
       </div>
     } @else if (sourceFilter.noneSelected()) {
       <div class="state">

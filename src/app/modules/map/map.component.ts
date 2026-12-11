@@ -1,4 +1,4 @@
-import {Location} from '@angular/common';
+import {DecimalPipe, Location} from '@angular/common';
 import {HttpParams} from '@angular/common/http';
 import {ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
@@ -10,6 +10,7 @@ import {PhotoCategory} from 'src/app/core/models/photo-category.model';
 import {PhotoFilter} from 'src/app/core/models/photo-filter.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {UsersPhotoSourcesClient} from 'src/app/shared/models/photomap-backend.swagger';
+import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
@@ -48,7 +49,7 @@ const SIDEBAR_OPEN_STORAGE_KEY = 'map-sidebar-open';
   templateUrl: './map.component.html',
   styleUrl: './map.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FilterPanelComponent, IconComponent, PhotosMapViewComponent, SpinnerComponent],
+  imports: [ButtonDirective, DecimalPipe, FilterPanelComponent, IconComponent, PhotosMapViewComponent, SpinnerComponent],
 })
 export class MapComponent implements OnInit {
   readonly photos = signal<Photo[]>([]);
@@ -196,6 +197,11 @@ export class MapComponent implements OnInit {
     }
 
     this.addQueryString();
+    this.loadPhotos();
+  }
+
+  /** Asks for the photos again, after they could not be loaded. */
+  retry(): void {
     this.loadPhotos();
   }
 

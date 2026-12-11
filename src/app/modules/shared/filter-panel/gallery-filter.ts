@@ -209,5 +209,5 @@ export function dateCounts(items: Iterable<readonly (Date | string)[]>): [number
 }
 
 const MONTH_NAMES = Array.from({length: 12}, (_, index) =>
-  new Intl.DateTimeFormat(undefined, {month: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2000, index, 1))),
+  new Intl.DateTimeFormat('en-US', {month: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2000, index, 1))),
 );

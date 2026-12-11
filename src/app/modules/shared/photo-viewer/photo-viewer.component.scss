@@ -9,7 +9,8 @@
   grid-template-rows: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--app-space-2);
-  padding: var(--app-space-3);
+  padding: calc(var(--app-space-3) + var(--app-safe-top)) calc(var(--app-space-3) + var(--app-safe-right))
+    calc(var(--app-space-3) + var(--app-safe-bottom)) calc(var(--app-space-3) + var(--app-safe-left));
   background: rgb(0 0 0 / 92%);
   color: #ffffff;
   outline: none;
@@ -229,12 +230,25 @@
 
 @media (width <= 720px) {
   .viewer {
-    padding: var(--app-space-2);
+    padding: calc(var(--app-space-2) + var(--app-safe-top)) calc(var(--app-space-2) + var(--app-safe-right))
+      calc(var(--app-space-2) + var(--app-safe-bottom)) calc(var(--app-space-2) + var(--app-safe-left));
   }
 
-  /* Swiping changes the photo on a phone, so the arrows would only take room from it. */
+  /* Swiping changes the photo on a phone; the arrows stay within reach over the photo too, for anyone who cannot swipe. */
   .nav {
-    display: none;
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    transform: translateY(-50%);
+    background: rgb(0 0 0 / 45%);
+  }
+
+  .nav--prev {
+    left: calc(var(--app-space-2) + var(--app-safe-left));
+  }
+
+  .nav--next {
+    right: calc(var(--app-space-2) + var(--app-safe-right));
   }
 
   .stage {

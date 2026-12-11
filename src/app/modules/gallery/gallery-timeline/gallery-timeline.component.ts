@@ -34,9 +34,9 @@ const MONTH_ROW_HEIGHT = 18;
 /** The gaps above and below the months of a year. */
 const MONTHS_PADDING = 6;
 
-const SHORT_MONTH = new Intl.DateTimeFormat(undefined, {month: 'short', timeZone: 'UTC'});
-const LONG_MONTH = new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric', timeZone: 'UTC'});
-const COUNT = new Intl.NumberFormat();
+const SHORT_MONTH = new Intl.DateTimeFormat('en-US', {month: 'short', timeZone: 'UTC'});
+const LONG_MONTH = new Intl.DateTimeFormat('en-US', {month: 'long', year: 'numeric', timeZone: 'UTC'});
+const COUNT = new Intl.NumberFormat('en-US');
 
 /**
  * The years and the months the photos were taken in, down the right side of the gallery, to go to one. The months are

@@ -1,6 +1,7 @@
 import {DOCUMENT} from '@angular/common';
-import {Component, ElementRef, computed, effect, inject, input, model, signal, viewChild} from '@angular/core';
+import {Component, DestroyRef, ElementRef, computed, effect, inject, input, model, signal, viewChild} from '@angular/core';
 import {Video} from 'src/app/core/models/video.model';
+import {trapFocus} from 'src/app/shared/ui/focus-trap';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
@@ -45,8 +46,9 @@ export class VideoPlayerComponent {
     effect(() => {
       const dialog = this.dialog()?.nativeElement;
 
-      // The page behind the player stays where it is while the player is open.
+      // The page behind the player stays where it is and out of the tab order while the player is open.
       this.document.body.style.overflow = dialog ? 'hidden' : '';
+      this.setPageInert(dialog !== undefined);
 
       if (dialog) {
         this.returnFocus ??= this.document.activeElement as HTMLElement | undefined;
@@ -56,6 +58,8 @@ export class VideoPlayerComponent {
         this.returnFocus = undefined;
       }
     });
+
+    inject(DestroyRef).onDestroy(() => this.setPageInert(false));
   }
 
   close(): void {
@@ -84,6 +88,13 @@ export class VideoPlayerComponent {
     this.status.set('failed');
   }
 
+  private setPageInert(inert: boolean): void {
+    // The player is a sibling of the page's toolbar and grid, not of the whole page, so the page around it is inert.
+    for (const element of this.document.querySelectorAll<HTMLElement>('app-root > header, .videos > .sidebar, .videos > .main')) {
+      element.toggleAttribute('inert', inert);
+    }
+  }
+
   /** A click on the dark area around the video closes the player. */
   onBackdropClick(event: MouseEvent): void {
     const target = event.target as HTMLElement;
@@ -95,6 +106,16 @@ export class VideoPlayerComponent {
 
   /** Keys pressed in the dialog; the arrows seek while the video itself has the focus, as the browser makes them. */
   onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      const dialog = this.dialog()?.nativeElement;
+
+      if (dialog) {
+        trapFocus(event, dialog);
+      }
+
+      return;
+    }
+
     const onVideo = event.target instanceof HTMLVideoElement;
 
     switch (event.key) {

@@ -39,7 +39,7 @@
       (click)="openInGallery()"
     >
       <app-icon name="grid" [size]="16" />
-      Show {{ photosInArea() }} in gallery
+      Show {{ photosInArea() | number }} in gallery
     </button>
   }
 
@@ -57,7 +57,42 @@
       Inaccurate locations
     </button>
   }
+
+  <button
+    class="list-switch"
+    type="button"
+    size="sm"
+    [appButton]="listOpen() ? 'tonal' : 'outline'"
+    aria-controls="map-photo-list"
+    [attr.aria-expanded]="listOpen()"
+    title="List the photos on the map, so they can be opened without a mouse"
+    (click)="listOpen.set(!listOpen())"
+  >
+    <app-icon name="grid" [size]="16" />
+    List
+  </button>
 </div>
+
+@if (listOpen()) {
+  <section id="map-photo-list" class="photo-list" aria-label="Photos on the map">
+    <header class="photo-list-header">
+      <h2 class="photo-list-title">
+        {{ geotaggedPhotos().length | number }} {{ noun() }}{{ geotaggedPhotos().length === 1 ? '' : 's' }} on the map
+      </h2>
+      <button appButton="ghost" size="sm" iconOnly type="button" aria-label="Close the list" (click)="listOpen.set(false)">
+        <app-icon name="x" [size]="16" />
+      </button>
+    </header>
+
+    <ul class="photo-list-items">
+      @for (photo of geotaggedPhotos(); track photo.id; let index = $index) {
+        <li>
+          <button class="photo-list-item" type="button" (click)="openPhoto(index)">{{ photoTitle(photo) }}</button>
+        </li>
+      }
+    </ul>
+  </section>
+}
 
 @if (geotaggedPhotos().length === 0) {
   <p class="notice">None of these {{ noun() }}s has a location.</p>

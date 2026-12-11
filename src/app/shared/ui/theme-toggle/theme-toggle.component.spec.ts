@@ -67,7 +67,7 @@ describe('ThemeToggleComponent', () => {
 
   it('should show the current theme on the button', () => {
     pick('Dark');
-    expect(trigger().title).toBe('Colour theme: Dark');
+    expect(trigger().title).toBe('Color theme: Dark');
   });
 
   it('should hand control back to the OS when auto is chosen again', () => {

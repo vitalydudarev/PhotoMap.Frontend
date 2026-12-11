@@ -1,0 +1,9 @@
+<dialog #dialog class="dialog" [attr.aria-labelledby]="titleId" (close)="closed.emit()">
+  <h2 [id]="titleId" class="title">{{ heading() }}</h2>
+  <p class="message">{{ message() }}</p>
+
+  <div class="actions">
+    <button appButton="ghost" type="button" (click)="close()">{{ cancelLabel() }}</button>
+    <button appButton="danger" type="button" (click)="confirm()">{{ confirmLabel() }}</button>
+  </div>
+</dialog>

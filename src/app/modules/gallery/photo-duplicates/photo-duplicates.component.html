@@ -50,3 +50,13 @@
     </article>
   </ng-template>
 </app-duplicate-sections>
+
+@if (confirmation(); as pending) {
+  <app-confirm-dialog
+    heading="Delete copies"
+    [message]="pending.message"
+    confirmLabel="Delete copies"
+    (confirmed)="confirmKeepOnly()"
+    (closed)="confirmation.set(null)"
+  />
+}

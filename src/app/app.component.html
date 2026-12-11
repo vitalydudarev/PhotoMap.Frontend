@@ -1,13 +1,19 @@
 <header class="header">
   <div class="header-inner">
-    <a class="brand" routerLink="/gallery">
+    <a class="brand" routerLink="/gallery" aria-label="Photo Map">
       <app-icon class="brand-mark" name="map-pin" [size]="18" />
-      <span class="brand-name">Photo Map</span>
+      <span class="brand-name" translate="no">Photo Map</span>
     </a>
 
     <nav class="nav" aria-label="Main">
       @for (item of menuItems; track item.route) {
-        <a class="nav-link" [routerLink]="item.route" routerLinkActive="nav-link--active">
+        <a
+          class="nav-link"
+          [routerLink]="item.route"
+          routerLinkActive="nav-link--active"
+          ariaCurrentWhenActive="page"
+          [attr.aria-label]="item.title"
+        >
           <app-icon [name]="item.icon" [size]="16" />
           <span>{{ item.title }}</span>
         </a>
@@ -20,7 +26,7 @@
   </div>
 </header>
 
-<main class="content">
+<main id="main" class="content" tabindex="-1">
   <router-outlet />
 </main>
 

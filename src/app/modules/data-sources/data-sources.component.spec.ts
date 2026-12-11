@@ -17,8 +17,8 @@ describe('DataSourcesComponent', () => {
   let harness: RouterTestingHarness;
 
   const page = () => harness.routeNativeElement as HTMLElement;
-  const segment = (label: string) =>
-    [...page().querySelectorAll<HTMLButtonElement>('app-segmented button')].find((button) => button.textContent?.includes(label))!;
+  const link = (label: string) =>
+    [...page().querySelectorAll<HTMLAnchorElement>('a.source-link')].find((candidate) => candidate.textContent?.includes(label))!;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -46,27 +46,27 @@ describe('DataSourcesComponent', () => {
     await harness.navigateByUrl('/data-sources');
 
     expect(page().textContent).toContain('Yandex.Disk page');
-    expect(segment('Yandex.Disk').getAttribute('aria-pressed')).toBe('true');
-    expect(segment('Dropbox').getAttribute('aria-pressed')).toBe('false');
+    expect(link('Yandex.Disk').getAttribute('aria-current')).toBe('page');
+    expect(link('Dropbox').getAttribute('aria-current')).toBeNull();
   });
 
   it('should show the source the user picks', async () => {
     await harness.navigateByUrl('/data-sources');
 
-    segment('Dropbox').click();
+    link('Dropbox').click();
     await harness.fixture.whenStable();
     harness.detectChanges();
 
     expect(TestBed.inject(Location).path()).toBe('/data-sources/dropbox');
     expect(page().textContent).toContain('Dropbox page');
-    expect(segment('Dropbox').getAttribute('aria-pressed')).toBe('true');
+    expect(link('Dropbox').getAttribute('aria-current')).toBe('page');
   });
 
   it('should pick the source the URL opens', async () => {
     await harness.navigateByUrl('/data-sources/dropbox');
 
     expect(page().textContent).toContain('Dropbox page');
-    expect(segment('Dropbox').getAttribute('aria-pressed')).toBe('true');
+    expect(link('Dropbox').getAttribute('aria-current')).toBe('page');
   });
 
   it('should keep the code and token of an OAuth redirect to the old path of a source', async () => {

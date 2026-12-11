@@ -92,6 +92,14 @@
   font-size: var(--app-text-xs);
 }
 
+/* A finger needs at least 24px, even though the timeline rows are tuned for the eye. */
+@media (pointer: coarse) {
+  .month-button {
+    height: 24px;
+    line-height: 24px;
+  }
+}
+
 .month-button--active {
   background: var(--app-accent-soft);
   color: var(--app-accent-soft-fg);

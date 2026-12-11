@@ -10,13 +10,12 @@ export interface Toast {
   readonly tone: ToastTone;
 }
 
-const DISMISS_AFTER_MS = 2500;
-// Errors carry the reason too, and are worth the time to read it.
-const ERROR_DISMISS_AFTER_MS = 3000;
+const DISMISS_AFTER_MS = 4000;
 
 /**
  * Holds the transient messages shown by `<app-toast-host />`, which AppComponent renders once
- * for the whole app.
+ * for the whole app. Errors stay until dismissed: their reason is worth the time to read, and they
+ * should not vanish before the user can act on them.
  */
 @Injectable({providedIn: 'root'})
 export class ToastService {
@@ -51,6 +50,8 @@ export class ToastService {
 
     this.toasts.update((toasts) => [...toasts, {id, message, tone}]);
 
-    setTimeout(() => this.dismiss(id), tone === 'error' ? ERROR_DISMISS_AFTER_MS : DISMISS_AFTER_MS);
+    if (tone !== 'error') {
+      setTimeout(() => this.dismiss(id), DISMISS_AFTER_MS);
+    }
   }
 }

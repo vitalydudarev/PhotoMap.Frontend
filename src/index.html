@@ -4,12 +4,32 @@
     <meta charset="utf-8" />
     <title>Photo Map</title>
     <base href="/" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f9" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1013" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f7f9" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <link rel="preconnect" href="https://tile.openstreetmap.org" />
+    <script>
+      // Apply the stored colour theme before the stylesheet paints, so a dark-mode reload does not flash light.
+      (() => {
+        const colours = {light: '#f6f7f9', dark: '#0e1013'};
+
+        try {
+          const preference = localStorage.getItem('theme-preference');
+          const dark = preference === 'dark' || (preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+          if (preference === 'light' || preference === 'dark') {
+            document.documentElement.dataset.theme = preference;
+          }
+
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? colours.dark : colours.light);
+        } catch {
+          // The stored preference is optional; the OS theme is used when storage cannot be read.
+        }
+      })();
+    </script>
   </head>
   <body>
+    <a class="app-skip-link" href="#main">Skip to content</a>
     <app-root></app-root>
   </body>
 </html>

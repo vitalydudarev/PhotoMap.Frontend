@@ -1,7 +1,15 @@
 <div class="app-page app-page--narrow app-stack">
   <header class="data-sources-header">
     <h1 class="app-page-title">Data Sources</h1>
-    <app-segmented aria-label="Data source" [options]="options" [value]="selected()" (valueChange)="select($event)" />
+
+    <nav class="source-picker" aria-label="Data sources">
+      @for (option of options; track option.value) {
+        <a class="source-link" [routerLink]="[option.value]" routerLinkActive="source-link--active" ariaCurrentWhenActive="page">
+          <app-icon [name]="option.icon" [size]="16" />
+          <span translate="no">{{ option.label }}</span>
+        </a>
+      }
+    </nav>
   </header>
 
   <router-outlet />

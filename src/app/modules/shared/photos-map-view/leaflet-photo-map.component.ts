@@ -61,7 +61,7 @@ class LazyDivIcon extends L.DivIcon {
 /** Photos on an OpenStreetMap map drawn by Leaflet, clustered by leaflet.markercluster. */
 @Component({
   selector: 'app-leaflet-photo-map',
-  template: '<div #map class="photo-map photo-map--leaflet"></div>',
+  template: `<div #map class="photo-map photo-map--leaflet" role="region" [attr.aria-label]="noun() + ' map'"></div>`,
   styleUrl: './photo-map.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
