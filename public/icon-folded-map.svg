@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PhotoMap icon: photo pinned on a folded map">
+  <defs>
+    <linearGradient id="bg" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset=".55" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#312e81"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c7d2fe"/>
+      <stop offset="1" stop-color="#eef2ff"/>
+    </linearGradient>
+    <clipPath id="img"><rect x="-72" y="-54" width="144" height="96" rx="8"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g stroke-linejoin="round">
+    <polygon points="82,148 190,106 190,384 82,342" fill="#fff"/>
+    <polygon points="190,106 322,148 322,426 190,384" fill="#e0e7ff"/>
+    <polygon points="322,148 430,106 430,384 322,426" fill="#c7d2fe"/>
+  </g>
+  <g fill="none" stroke="#a5b4fc" stroke-width="7" stroke-linecap="round" opacity=".8">
+    <path d="M96 300c38-10 62 8 94-4"/>
+    <path d="M212 170c28 44 70 52 96 84"/>
+    <path d="M96 196c30 22 58 20 88 34"/>
+    <path d="M340 330c26-40 50-58 74-74"/>
+  </g>
+  <path d="M118 322C186 268 228 336 288 282s66-64 92-82" fill="none" stroke="#ff5a5f" stroke-width="10" stroke-linecap="round" stroke-dasharray="0.1 22"/>
+  <circle cx="118" cy="322" r="11" fill="#fff" stroke="#ff5a5f" stroke-width="7"/>
+  <g transform="translate(256 252) rotate(-8)">
+    <rect x="-80" y="-58" width="176" height="150" rx="14" fill="#1e1b4b" opacity=".22"/>
+    <rect x="-88" y="-70" width="176" height="150" rx="14" fill="#fff"/>
+    <g clip-path="url(#img)">
+      <rect x="-72" y="-54" width="144" height="96" fill="url(#sky)"/>
+      <circle cx="-38" cy="-30" r="12" fill="#f59e0b"/>
+      <path d="M-72 42 -24 -26l26 34 16-20 56 54Z" fill="#4f46e5"/>
+      <path d="M-72 42 -24 -26l26 34-18 16-20-20-22 38Z" fill="#818cf8"/>
+    </g>
+    <rect x="-70" y="56" width="72" height="10" rx="5" fill="#c7d2fe"/>
+    <rect x="-70" y="34" width="42" height="9" rx="4.5" fill="#e0e7ff"/>
+  </g>
+  <g transform="translate(338 168)">
+    <path d="M0 62C-30 24-40 6-40-16a40 40 0 1 1 80 0c0 22-10 40-40 78Z" fill="#ef4444"/>
+    <circle cx="0" cy="-16" r="15" fill="#fff"/>
+  </g>
+</svg>

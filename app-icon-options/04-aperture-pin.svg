@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PhotoMap icon: camera aperture with a location pin at its centre">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="88" y1="88" x2="424" y2="424">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset=".55" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#fff"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#e5e8eb" stroke-width="4"/>
+  <g transform="translate(88 88) scale(14)" fill="none" stroke="url(#g)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9.5"/>
+    <path d="M14.31 8l5.74 9.94"/>
+    <path d="M9.69 8h11.48"/>
+    <path d="M7.38 12l5.74-9.94"/>
+    <path d="M9.69 16L3.95 16"/>
+    <path d="M14.31 16H2.83"/>
+    <path d="M16.62 12l-5.74 9.94"/>
+  </g>
+  <g transform="translate(256 252)">
+    <path d="M0 62C-31 21-41 4-41-17a41 41 0 1 1 82 0c0 21-10 38-41 79Z" fill="#ef4444"/>
+    <circle cx="0" cy="-17" r="16" fill="#fff"/>
+  </g>
+</svg>

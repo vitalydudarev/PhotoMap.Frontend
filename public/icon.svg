@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PhotoMap icon: map pin with a photo inside">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset=".5" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+    <clipPath id="lens"><circle cx="256" cy="198" r="68"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <ellipse cx="256" cy="52" rx="300" ry="150" fill="#fff" opacity=".13"/>
+  <ellipse cx="256" cy="428" rx="92" ry="17" fill="#1e1b4b" opacity=".35"/>
+  <path d="M256 442C192 352 115 286 115 196a141 141 0 1 1 282 0c0 90-77 156-141 246Z" fill="#fff"/>
+  <g clip-path="url(#lens)">
+    <circle cx="256" cy="198" r="68" fill="#4f46e5"/>
+    <circle cx="227" cy="171" r="13" fill="#fbbf24"/>
+    <path d="M184 252 238 182l24 30 15-19 49 59Z" fill="#fff"/>
+    <path d="M184 252 238 182l24 30-14 14-22-16-26 42Z" fill="#c7d2fe"/>
+  </g>
+</svg>
