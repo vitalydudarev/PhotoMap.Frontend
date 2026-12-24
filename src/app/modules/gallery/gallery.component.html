@@ -44,6 +44,12 @@
           </p>
         }
 
+        @if (!showsVideos() && mediaFilter.values().length === 0 && !showDuplicates() && !showDeleted()) {
+          <p class="sidebar-note">
+            The videos are not shown while a filter only the photos can be asked by applies: a source, a category, the GPS, or a map area.
+          </p>
+        }
+
         @if (area() && !showDuplicates()) {
           <span class="area-chip">
             <app-icon name="map" [size]="16" />
@@ -132,7 +138,21 @@
         } @else if (selectedViewMode() === 'map') {
           <!-- the map shows every photo with a location the filters take, so it has no pages -->
           @if (!showSpinner() && !failed()) {
-            <p class="summary">{{ photos().length | number }} {{ photos().length === 1 ? 'photo' : 'photos' }} with a location</p>
+            <p class="summary">
+              {{ photos().length | number }}
+              {{
+                !showsPhotos()
+                  ? photos().length === 1
+                    ? 'video'
+                    : 'videos'
+                  : videos().length > 0
+                    ? 'photos and videos'
+                    : photos().length === 1
+                      ? 'photo'
+                      : 'photos'
+              }}
+              with a location
+            </p>
           }
         } @else {
           <app-paginator
@@ -153,7 +173,9 @@
       </div>
     } @else if (failed()) {
       <div class="state">
-        <p>The photos could not be loaded. Check the connection and try again.</p>
+        <p>
+          {{ !showsPhotos() ? 'The videos could not be loaded.' : 'The photos could not be loaded.' }} Check the connection and try again.
+        </p>
         <button appButton="outline" type="button" (click)="retry()">Try again</button>
       </div>
     } @else if (showDuplicates()) {
@@ -161,23 +183,33 @@
         <div class="state">
           <p>No years are selected. Pick one to see the copies taken in it.</p>
         </div>
-      } @else if (duplicateGroups().length === 0) {
+      } @else if (duplicateGroups().length === 0 && videoDuplicateGroups().length === 0) {
         <div class="state">
           <p>No duplicate photos. Photos of the same contents, wherever they are kept, are listed here as copies of one another.</p>
         </div>
-      } @else if (shownDuplicateGroups().length === 0) {
+      } @else if (shownDuplicateGroups().length === 0 && shownVideoDuplicateGroups().length === 0) {
         <div class="state">
           <p>No duplicate photos taken in the selected years.</p>
         </div>
       } @else {
-        <app-photo-duplicates
-          [groups]="shownDuplicateGroups()"
-          [busy]="busyPhotoIds()"
-          (markAsDeleted)="deleteDuplicate($event)"
-          (markManyAsDeleted)="deleteDuplicates($event)"
-        />
+        @if (shownDuplicateGroups().length > 0) {
+          <app-photo-duplicates
+            [groups]="shownDuplicateGroups()"
+            [busy]="busyPhotoIds()"
+            (markAsDeleted)="deleteDuplicate($event)"
+            (markManyAsDeleted)="deleteDuplicates($event)"
+          />
+        }
+
+        @if (shownVideoDuplicateGroups().length > 0) {
+          <app-video-duplicates [groups]="shownVideoDuplicateGroups()" (playCopy)="playVideoCopy($event)" />
+        }
       }
-    } @else if (sourceFilter.noneSelected()) {
+    } @else if (mediaFilter.noneSelected()) {
+      <div class="state">
+        <p>No media types are selected. Pick Photos or Videos to see them.</p>
+      </div>
+    } @else if (sourceFilter.noneSelected() && showsPhotos()) {
       <div class="state">
         <p>No photo sources are selected. Pick one to see its photos.</p>
       </div>
@@ -189,11 +221,11 @@
       <div class="state">
         <p>No years are selected. Pick one to see its photos.</p>
       </div>
-    } @else if (categoryFilter.noneSelected() && !showDeleted()) {
+    } @else if (categoryFilter.noneSelected() && showsPhotos() && !showDeleted()) {
       <div class="state">
         <p>No categories are selected. Pick one to see its photos.</p>
       </div>
-    } @else if (gpsFilter.noneSelected()) {
+    } @else if (gpsFilter.noneSelected() && showsPhotos()) {
       <div class="state">
         <p>Neither photos with GPS nor without are selected. Pick one to see its photos.</p>
       </div>
@@ -214,6 +246,8 @@
         <p>
           @if (area()) {
             No photos taken in this area of the map match the selected filters.
+          } @else if (!showsPhotos()) {
+            No videos match the selected filters.
           } @else {
             No photos match the selected filters.
           }
@@ -221,18 +255,26 @@
       </div>
     } @else if (photos().length === 0) {
       <div class="state">
-        <p>No photos yet. Connect a photo source and start processing to see them here.</p>
+        <p>
+          @if (!showsPhotos()) {
+            No videos yet. Connect a photo source and start processing its videos to see them here.
+          } @else {
+            No photos yet. Connect a photo source and start processing to see them here.
+          }
+        </p>
       </div>
     } @else if (selectedViewMode() === 'thumb') {
       <div class="thumbs">
         <app-photos-thumb-view
           class="thumb-view"
           [photos]="photos()"
+          [videos]="videosByAdapterId()"
           [fullWidth]="isFullWidth()"
           [busy]="busyPhotoIds()"
           [tagOptions]="tags()"
           [duplicates]="duplicateCopies()"
           [(selecting)]="selecting"
+          (playVideo)="playVideo($event)"
           (markAsDeleted)="markPhotoAsDeleted($event)"
           (restore)="restorePhoto($event)"
           (tagsChange)="tagsUpdated($event)"
@@ -269,7 +311,9 @@
         }
       </div>
     } @else {
-      <app-photos-map-view class="map" [photos]="photos()" />
+      <app-photos-map-view class="map" [photos]="photos()" [openInViewer]="false" (opened)="onMapOpened($event)" />
     }
   </div>
+
+  <app-video-player [videos]="playlistVideos() ?? []" [(index)]="playingIndex" />
 </div>

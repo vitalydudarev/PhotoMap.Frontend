@@ -251,7 +251,7 @@ describe('GalleryComponent', () => {
       photosRequests();
       flushYears();
 
-      expect(multiselects()).toHaveLength(4);
+      expect(multiselects()).toHaveLength(5);
       expect(toggle().getAttribute('aria-expanded')).toBe('true');
       // folded away under their headings, which say what is picked, so they all fit without scrolling
       expect((fixture.nativeElement as HTMLElement).querySelectorAll('.sidebar app-checklist .options')).toHaveLength(0);
@@ -263,7 +263,7 @@ describe('GalleryComponent', () => {
 
       toggleSidebar();
 
-      expect(multiselects()).toHaveLength(4);
+      expect(multiselects()).toHaveLength(5);
     });
 
     it('should count on the button the filters that narrow the photos down', () => {
@@ -336,11 +336,14 @@ describe('GalleryComponent', () => {
       expect(component.allFolders()).toBe(false);
       expect(request.request.params.get('allFolders')).toBeNull();
       expect(multiselects().map((multiselect) => multiselect.textContent)).toEqual([
+        expect.stringContaining('Media'),
         expect.stringContaining('All'),
         expect.stringContaining('All'),
         expect.stringContaining('All'),
         expect.stringContaining('All'),
       ]);
+      expect(component.mediaFilter.selected()).toEqual(['photo', 'video']);
+      expect(component.mediaFilter.values()).toEqual([]);
     });
 
     it('should offer the screenshots, the drone footage and the other photos as categories, not the deleted ones', () => {
@@ -796,6 +799,90 @@ describe('GalleryComponent', () => {
       });
     });
 
+    describe('by media type', () => {
+      const drainInitial = () => {
+        http()
+          .match((request) => request.url.endsWith('/photos') || request.url.endsWith('/videos'))
+          .forEach((request) => request.flush({total: 0, values: []}));
+        fixture.detectChanges();
+      };
+
+      const videoRequests = () => http().match((request) => request.url.endsWith('/videos'));
+
+      it('should ask for the videos alone, without the photos, when only Videos is picked', () => {
+        drainInitial();
+        flushYears();
+
+        component.filterUpdated(component.mediaFilter, ['video']);
+        fixture.detectChanges();
+
+        expect(photosRequests()).toHaveLength(0);
+        expect(component.showsPhotos()).toBe(false);
+        expect(component.showsVideos()).toBe(true);
+        // the filters only the photos can be asked by are not listed for the videos alone
+        expect(multiselects().map((multiselect) => multiselect.textContent)).not.toContainEqual(expect.stringContaining('Sources'));
+        expect(multiselects().map((multiselect) => multiselect.textContent)).not.toContainEqual(expect.stringContaining('Category'));
+        expect(multiselects().map((multiselect) => multiselect.textContent)).not.toContainEqual(expect.stringContaining('GPS'));
+        expect(multiselects().map((multiselect) => multiselect.textContent)).toContainEqual(expect.stringContaining('Media'));
+
+        const [request] = videoRequests();
+        request.flush({
+          total: 1,
+          values: [
+            {
+              id: 'v1',
+              photoSourceId: 2,
+              previewUrl: '/preview.jpg',
+              videoUrl: '/video.mp4',
+              fileName: 'VID_1.mp4',
+              size: 123,
+              dateTimeTaken: new Date('2019-05-01T10:00:00Z'),
+            },
+          ],
+        });
+        fixture.detectChanges();
+
+        expect(component.photos().map((photo) => photo.id)).toEqual(['video:v1']);
+        expect(component.videosByAdapterId().get('video:v1')?.fileName).toBe('VID_1.mp4');
+        expect(component.totalCount()).toBe(1);
+        expect(component.showSpinner()).toBe(false);
+      });
+
+      it('should ask for the photos alone, without the videos, when only Photos is picked', () => {
+        drainInitial();
+
+        component.filterUpdated(component.mediaFilter, ['photo']);
+        fixture.detectChanges();
+
+        expect(videoRequests()).toHaveLength(0);
+        expect(component.showsVideos()).toBe(false);
+        expect(component.showsPhotos()).toBe(true);
+        expect(photosRequests()).toHaveLength(1);
+      });
+
+      it('should not ask for anything when no media type is selected', () => {
+        drainInitial();
+
+        component.filterUpdated(component.mediaFilter, []);
+        fixture.detectChanges();
+
+        expect(photosRequests()).toHaveLength(0);
+        expect(videoRequests()).toHaveLength(0);
+        expect((fixture.nativeElement as HTMLElement).textContent).toContain('No media types are selected');
+      });
+
+      it('should open on the videos alone when the address asks for them', async () => {
+        await TestBed.inject(Router).navigateByUrl('/?media=video');
+
+        // the media options are known up front, so they are set as the page opens, with the address already read
+        build();
+
+        expect(component.mediaFilter.selected()).toEqual(['video']);
+        expect(component.mediaFilter.values()).toEqual(['video']);
+        expect(component.showsPhotos()).toBe(false);
+      });
+    });
+
     describe('narrowed down by one another', () => {
       const facetsRequests = () => http().match((request) => request.url.endsWith('/users/1/photos/facets'));
       const facets = {
@@ -1006,6 +1093,7 @@ describe('GalleryComponent', () => {
       flushYears([]);
 
       expect(multiselects().map((multiselect) => multiselect.textContent)).toEqual([
+        expect.stringContaining('Media'),
         expect.stringContaining('Sources'),
         expect.stringContaining('Category'),
         expect.stringContaining('GPS'),
@@ -1090,6 +1178,33 @@ describe('GalleryComponent', () => {
     component.pageUpdated({pageIndex: 1, pageSize: 100});
 
     expect(scrollTo).toHaveBeenCalledWith({top: 0});
+    scrollTo.mockRestore();
+  });
+
+  it('should ask for a page past the first in chunks the backend takes, at most 1000 at a time', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const http = TestBed.inject(HttpTestingController);
+
+    // the first page the component opened with
+    http
+      .match((request) => request.url.endsWith('/photos') || request.url.endsWith('/videos'))
+      .forEach((request) => request.flush({total: 0, values: []}));
+    fixture.detectChanges();
+
+    // a full page of 1000, then the next: everything up to 2000 was asked for as one `top` of 2000, which the backend refuses
+    component.pageUpdated({pageIndex: 1, pageSize: 1000});
+
+    for (const suffix of ['/photos', '/videos']) {
+      const requests = http.match((request) => request.url.endsWith(suffix));
+
+      expect(requests.map((request) => [request.request.params.get('top'), request.request.params.get('skip')])).toEqual([
+        ['1000', '0'],
+        ['1000', '1000'],
+      ]);
+
+      requests.forEach((request) => request.flush({total: 0, values: []}));
+    }
+
     scrollTo.mockRestore();
   });
 

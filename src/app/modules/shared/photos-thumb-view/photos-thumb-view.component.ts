@@ -17,6 +17,7 @@ import {folderLabel} from 'src/app/core/helpers/file-labels.helper';
 import {PhotoTag, PhotoTags} from 'src/app/core/models/photo-tag.model';
 import {photoMonthKeyOf} from 'src/app/core/models/photo-month.model';
 import {Photo} from 'src/app/core/models/photo.model';
+import {Video} from 'src/app/core/models/video.model';
 import {PhotoViewerService, UNAVAILABLE_IMAGE} from 'src/app/core/services/photo-viewer.service';
 
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
@@ -79,6 +80,12 @@ export class PhotosThumbViewComponent implements OnChanges {
   /** How many copies each photo that has any has, besides itself, by the ID of the photo. */
   readonly duplicates = input<ReadonlyMap<string, number>>(new Map());
 
+  /**
+   * The videos among `photos`, which stand in for a photo there by a made-up ID, by that ID. A video is told apart
+   * by its play badge, plays instead of opening in the photo viewer, and is tagged as a video.
+   */
+  readonly videos = input<ReadonlyMap<string, Video>>(new Map());
+
   /** The user the photos belong to, whose tags they are given. */
   readonly userId = input(1);
 
@@ -87,6 +94,9 @@ export class PhotosThumbViewComponent implements OnChanges {
 
   /** The user asked for the photo to be taken back from the deleted photos. */
   readonly restore = output<Photo>();
+
+  /** The user asked for the video to be played. */
+  readonly playVideo = output<Video>();
 
   /** The tags of a photo were saved. */
   readonly tagsChange = output<PhotoTagsChange>();
@@ -204,7 +214,29 @@ export class PhotosThumbViewComponent implements OnChanges {
   selectedPhotoIds(): string[] {
     const ids = this.selectedIds();
 
-    return this.photos.filter((photo) => ids.has(photo.id)).map((photo) => photo.id);
+    return this.photos.filter((photo) => ids.has(photo.id) && !this.isVideo(photo)).map((photo) => photo.id);
+  }
+
+  /** The IDs of the selected videos, in the order of the grid. */
+  selectedVideoIds(): string[] {
+    const ids = this.selectedIds();
+
+    return this.photos.filter((photo) => ids.has(photo.id) && this.isVideo(photo)).map((photo) => this.videos().get(photo.id)!.id);
+  }
+
+  /** Whether the item is a video standing in for a photo, see `videos`. */
+  isVideo(photo: Photo): boolean {
+    return this.videos().has(photo.id);
+  }
+
+  /** The video the item stands in for, when it is one. */
+  video(photo: Photo): Video | undefined {
+    return this.videos().get(photo.id);
+  }
+
+  /** What the tag editor tags: the item, by the real ID of the photo or of the video behind it. */
+  tagEditorItem(photo: Photo): {id: string; fileName: string; tags?: string[]} {
+    return {id: this.video(photo)?.id ?? photo.id, fileName: photo.fileName, tags: photo.tags};
   }
 
   onBulkTagsSaved(photoTags: PhotoTags[]): void {
@@ -220,7 +252,22 @@ export class PhotosThumbViewComponent implements OnChanges {
   }
 
   open(index: number): void {
-    this.photoViewerService.open(this.photos, index);
+    const photo = this.photos[index];
+    const video = photo ? this.video(photo) : undefined;
+
+    if (video) {
+      this.playVideo.emit(video);
+
+      return;
+    }
+
+    // the viewer steps through the photos only; a video in between would open as a photo
+    const photos = this.photos.filter((shown) => !this.isVideo(shown));
+
+    this.photoViewerService.open(
+      photos,
+      photos.findIndex((shown) => shown.id === photo?.id),
+    );
   }
 
   /** The same test the backend marks a photo as having GPS by: both coordinates were read from its EXIF. */

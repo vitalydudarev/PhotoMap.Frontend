@@ -79,6 +79,22 @@
   color: #fff;
 }
 
+/* Tells a video from a photo at a glance. Sits on the thumbnail itself, so it keeps its own dark backing
+   whatever the theme: a light one would vanish on bright thumbnails. */
+.badge {
+  position: absolute;
+  right: var(--app-space-2);
+  bottom: var(--app-space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+}
+
 /* No location is the less interesting case, so it steps back a little. */
 .gps--off {
   color: rgb(255 255 255 / 70%);

@@ -15,10 +15,18 @@
         class="open"
         type="button"
         [title]="fileTitle(photo)"
+        [attr.aria-label]="isVideo(photo) ? (selecting() ? 'Select ' : 'Play ') + photo.fileName : null"
         [attr.aria-pressed]="selecting() ? selected : null"
         (click)="onThumbClick(index, $event)"
       >
         <img [appLazySrc]="photo.thumbnailLargeUrl" [alt]="photo.fileName" width="190" height="190" (error)="onThumbnailError($event)" />
+
+        @if (isVideo(photo)) {
+          <!-- tells a video from a photo at a glance, as the play badge of the videos did -->
+          <span class="badge" aria-hidden="true">
+            <app-icon name="play" [size]="12" />
+          </span>
+        }
 
         @let gps = hasGps(photo);
         <span
@@ -61,17 +69,19 @@
       </button>
 
       @if (!selecting()) {
-        @let label = (deleted ? 'Restore ' : 'Delete ') + photo.fileName;
-        <button
-          class="action"
-          type="button"
-          [attr.aria-label]="label"
-          [title]="deleted ? 'Restore' : 'Delete'"
-          [disabled]="busy().has(photo.id)"
-          (click)="deleted ? restore.emit(photo) : markAsDeleted.emit(photo)"
-        >
-          <app-icon [name]="deleted ? 'restore' : 'trash'" [size]="14" />
-        </button>
+        @if (!isVideo(photo)) {
+          @let label = (deleted ? 'Restore ' : 'Delete ') + photo.fileName;
+          <button
+            class="action"
+            type="button"
+            [attr.aria-label]="label"
+            [title]="deleted ? 'Restore' : 'Delete'"
+            [disabled]="busy().has(photo.id)"
+            (click)="deleted ? restore.emit(photo) : markAsDeleted.emit(photo)"
+          >
+            <app-icon [name]="deleted ? 'restore' : 'trash'" [size]="14" />
+          </button>
+        }
 
         @if (taggable()) {
           <button
@@ -98,9 +108,10 @@
 @if (editingPhoto(); as photo) {
   <app-photo-tag-editor
     class="tag-editor"
+    [kind]="isVideo(photo) ? 'video' : 'photo'"
     [style.top.px]="editorPosition().top"
     [style.left.px]="editorPosition().left"
-    [photo]="photo"
+    [photo]="tagEditorItem(photo)"
     [userId]="userId()"
     [existingTags]="tagOptions() ?? []"
     (saved)="onTagsSaved(photo, $event)"
@@ -113,6 +124,7 @@
     <app-photos-bulk-tag-editor
       class="bulk-tag-editor"
       [photoIds]="selectedPhotoIds()"
+      [videoIds]="selectedVideoIds()"
       [userId]="userId()"
       [existingTags]="tagOptions() ?? []"
       (saved)="onBulkTagsSaved($event)"
@@ -122,7 +134,7 @@
 
   <div class="selection-bar" role="toolbar" aria-label="Selected photos">
     <span class="selection-count" aria-live="polite">
-      {{ selectedCount() === 0 ? 'Select photos' : selectedCount() + ' selected' }}
+      {{ selectedCount() === 0 ? (videos().size > 0 ? 'Select photos and videos' : 'Select photos') : selectedCount() + ' selected' }}
     </span>
 
     @if (selectedCount() < photos.length) {

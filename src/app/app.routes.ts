@@ -4,7 +4,6 @@ import {DataSourcesComponent} from './modules/data-sources/data-sources.componen
 import {GalleryComponent} from './modules/gallery/gallery.component';
 import {MapComponent} from './modules/map/map.component';
 import {PhotoSourcePageComponent, PhotoSourcePageConfig} from './modules/photo-source/photo-source-page.component';
-import {VideosComponent} from './modules/videos/videos.component';
 
 // Each source has a page of its own under Data Sources. The backend seeds `/yandex-disk` and `/dropbox` as the
 // sources' OAuth redirect URIs (`RelativeAuthUrl`): they redirect here keeping the code or token, and the page of the
@@ -15,7 +14,8 @@ const yandexDisk: PhotoSourcePageConfig = {sourceName: 'Yandex.Disk'};
 export const routes: Routes = [
   {path: '', redirectTo: 'gallery', pathMatch: 'full'},
   {path: 'gallery', component: GalleryComponent, title: 'Gallery · Photo Map'},
-  {path: 'videos', component: VideosComponent, title: 'Videos · Photo Map'},
+  // the videos are shown in the gallery now, with a play badge on each
+  {path: 'videos', redirectTo: 'gallery'},
   {path: 'map', component: MapComponent, title: 'Map · Photo Map'},
   {
     path: 'data-sources',

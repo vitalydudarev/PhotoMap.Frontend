@@ -21,9 +21,11 @@ import {MapArea, formatMapArea, parseMapArea} from 'src/app/core/models/map-area
 import {facetCounts} from 'src/app/core/models/facets.model';
 import {PhotoFilter} from 'src/app/core/models/photo-filter.model';
 import {PhotoMonth, photoMonthKey, splitDates} from 'src/app/core/models/photo-month.model';
+import {PagedResponse} from 'src/app/core/models/paged-response.model';
 import {PhotoSortOrder} from 'src/app/core/models/photo-sort-order.model';
 import {PhotoTag, PhotoTags} from 'src/app/core/models/photo-tag.model';
 import {Photo, PhotoDuplicateGroup} from 'src/app/core/models/photo.model';
+import {Video, VideoDuplicateGroup} from 'src/app/core/models/video.model';
 import {UsersPhotoSourcesClient} from 'src/app/shared/models/photomap-backend.swagger';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
@@ -33,8 +35,11 @@ import {SegmentedComponent, SegmentedOption} from 'src/app/shared/ui/segmented/s
 import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
 import {folderLabel} from '../../core/helpers/file-labels.helper';
+import {PhotoViewerService} from '../../core/services/photo-viewer.service';
 import {ToastService} from '../../core/services/toast.service';
 import {UserPhotosService} from '../../core/services/user-photos.service';
+import {VideosService} from '../../core/services/videos.service';
+import {PhotoSelection} from '../shared/photos-map-view/photo-map.model';
 import {PhotosMapViewComponent} from '../shared/photos-map-view/photos-map-view.component';
 import {PhotoTagsChange, PhotosThumbViewComponent} from '../shared/photos-thumb-view/photos-thumb-view.component';
 import {isNarrowScreen, sidebarOpen} from '../shared/sidebar-page/sidebar-open';
@@ -45,6 +50,8 @@ import {FilterPanelComponent, FilterPanelItem} from '../shared/filter-panel/filt
 import {GalleryFilter, dateCounts, dateOptions, takenIn} from '../shared/filter-panel/gallery-filter';
 import {UNKNOWN_LOCATION, locationOptions} from '../shared/filter-panel/location-options';
 import {UNTAGGED, tagOptions} from '../shared/filter-panel/tag-options';
+import {VideoDuplicatesComponent} from '../videos/video-duplicates/video-duplicates.component';
+import {VideoPlayerComponent} from '../videos/video-player/video-player.component';
 import {GalleryTimelineComponent} from './gallery-timeline/gallery-timeline.component';
 import {PhotoDuplicatesComponent} from './photo-duplicates/photo-duplicates.component';
 
@@ -64,12 +71,46 @@ export type GalleryView = 'camera' | 'all' | 'duplicates' | 'deleted';
 const WIDTH_STORAGE_KEY = 'gallery-width';
 const SIDEBAR_OPEN_STORAGE_KEY = 'gallery-sidebar-open';
 
+/**
+ * The folders the phones upload to, as the videos page asked for the camera uploads by them: the photostream of
+ * Yandex.Disk, named for the language of the disk, and the Camera Uploads folder of Dropbox.
+ */
+const CAMERA_FOLDERS = ['disk:/Фотокамера', 'disk:/Camera Uploads', '/Camera Uploads'];
+
+/** The videos stand in for a photo in the grid, by an ID made of this and their own, so the two never collide. */
+const VIDEO_ID_PREFIX = 'video:';
+
+/** The most items the backend takes at once (`top` must be between 1 and 1000); a longer prefix is asked for in chunks. */
+const MAX_TOP = 1000;
+
+/** The photo a video stands in for in the grid and on the map, by its preview, see `VIDEO_ID_PREFIX`. */
+function videoAdapter(video: Video): Photo {
+  return {
+    id: `${VIDEO_ID_PREFIX}${video.id}`,
+    photoUrl: video.videoUrl,
+    thumbnailSmallUrl: video.previewUrl,
+    thumbnailLargeUrl: video.previewUrl,
+    dateTimeTaken: video.dateTimeTaken,
+    fileName: video.fileName,
+    latitude: video.latitude,
+    longitude: video.longitude,
+    tags: video.tags,
+    path: video.folderPath ? `${video.folderPath}/${video.fileName}` : undefined,
+  };
+}
+
 const WITH_GPS = 1;
 const WITHOUT_GPS = 0;
 
 const GPS_OPTIONS: readonly MultiselectOption<number>[] = [
   {value: WITH_GPS, label: 'With GPS'},
   {value: WITHOUT_GPS, label: 'Without GPS'},
+];
+
+/** What kind of media the page lists, both by default: the photos, and the videos among them. */
+const MEDIA_OPTIONS: readonly MultiselectOption<string>[] = [
+  {value: 'photo', label: 'Photos'},
+  {value: 'video', label: 'Videos'},
 ];
 
 @Component({
@@ -90,6 +131,8 @@ const GPS_OPTIONS: readonly MultiselectOption<number>[] = [
     PhotosThumbViewComponent,
     SegmentedComponent,
     SpinnerComponent,
+    VideoDuplicatesComponent,
+    VideoPlayerComponent,
   ],
   host: {
     '(window:scroll)': 'scheduleActiveMonth()',
@@ -97,10 +140,51 @@ const GPS_OPTIONS: readonly MultiselectOption<number>[] = [
   },
 })
 export class GalleryComponent implements OnInit {
+  /** The photos and the videos of the page, by their dates; a video stands in for a photo, see `videoAdapter`. */
   readonly photos = signal<Photo[]>([]);
   readonly showSpinner = signal(false);
   readonly failed = signal(false);
-  readonly totalCount = signal(0);
+  private readonly photoTotal = signal(0);
+  private readonly videoTotal = signal(0);
+  /** The photos and the videos the filters take, together. */
+  readonly totalCount = computed(() => this.photoTotal() + this.videoTotal());
+
+  /** The videos of the page, in the order the grid shows them, to play one of them. */
+  readonly videos = signal<Video[]>([]);
+
+  /** The videos among `photos`, by the made-up ID of the photo each stands in for. */
+  readonly videosByAdapterId = computed(() => new Map(this.videos().map((video) => [`${VIDEO_ID_PREFIX}${video.id}`, video])));
+
+  /** The videos the player steps through; null while it is closed. */
+  readonly playlistVideos = signal<Video[] | null>(null);
+  readonly playingIndex = signal<number | null>(null);
+
+  /**
+   * Whether the videos are shown along with the photos: not of the deleted photos nor of their copies, and not while
+   * a filter the videos cannot be asked by narrows them down -- a source, a category, the GPS, or an area of the map.
+   */
+  readonly showsVideos = computed(
+    () =>
+      !this.showDuplicates() &&
+      !this.showDeleted() &&
+      !this.area() &&
+      this.sourceFilter.values().length === 0 &&
+      this.categoryFilter.values().length === 0 &&
+      this.gpsFilter.values().length === 0 &&
+      (this.mediaFilter.values().length === 0 || this.mediaFilter.values().includes('video')),
+  );
+
+  /**
+   * Whether the photos are asked for: while the copies or the deleted photos are listed they always are, and otherwise
+   * unless the media filter asks for the videos alone.
+   */
+  readonly showsPhotos = computed(
+    () =>
+      this.showDuplicates() || this.showDeleted() || this.mediaFilter.values().length === 0 || this.mediaFilter.values().includes('photo'),
+  );
+
+  private photoPage: Photo[] = [];
+  private videoPage: Video[] = [];
 
   readonly viewModes: readonly SegmentedOption<ViewMode>[] = [
     {value: 'thumb', label: 'Thumbnails', icon: 'grid'},
@@ -141,30 +225,46 @@ export class GalleryComponent implements OnInit {
    */
   readonly folderFilter = new GalleryFilter<string>([], (value) => value || undefined);
 
+  /** Whether the photos, the videos, or both are listed; the videos alone leave the filters only they cannot be asked by. */
+  readonly mediaFilter = new GalleryFilter<string>([], (value) => value || undefined);
+
   /** Whether the page lists the deleted photos, of every folder, rather than those of the camera uploads or all of them. */
   readonly showDeleted = signal(false);
 
   /**
    * The filters that narrow the photos of the view down: the deleted photos are not of a category, the copies are
-   * narrowed down by the years alone, and only all the photos by their folders.
+   * narrowed down by the years alone, only all the photos by their folders, and the videos alone not by the filters
+   * only the photos can be asked by -- a source, a category, the GPS.
    */
-  readonly viewFilters = computed<readonly GalleryFilter<number | string>[]>(() =>
-    this.showDuplicates()
-      ? [this.yearFilter]
-      : this.showDeleted()
-        ? [this.sourceFilter, this.yearFilter, this.gpsFilter, this.tagFilter, this.locationFilter]
-        : this.allFolders()
-          ? [
-              this.sourceFilter,
-              this.folderFilter,
-              this.yearFilter,
-              this.categoryFilter,
-              this.gpsFilter,
-              this.tagFilter,
-              this.locationFilter,
-            ]
-          : [this.sourceFilter, this.yearFilter, this.categoryFilter, this.gpsFilter, this.tagFilter, this.locationFilter],
-  );
+  readonly viewFilters = computed<readonly GalleryFilter<number | string>[]>(() => {
+    if (this.showDuplicates()) {
+      return [this.yearFilter];
+    }
+
+    if (this.showDeleted()) {
+      return [this.sourceFilter, this.yearFilter, this.gpsFilter, this.tagFilter, this.locationFilter];
+    }
+
+    const videosOnly = this.mediaFilter.values().length > 0 && !this.mediaFilter.values().includes('photo');
+    const common: readonly GalleryFilter<number | string>[] = this.allFolders()
+      ? [this.mediaFilter, this.folderFilter, this.yearFilter, this.tagFilter, this.locationFilter]
+      : [this.mediaFilter, this.yearFilter, this.tagFilter, this.locationFilter];
+
+    return videosOnly
+      ? common
+      : this.allFolders()
+        ? [
+            this.mediaFilter,
+            this.sourceFilter,
+            this.folderFilter,
+            this.yearFilter,
+            this.categoryFilter,
+            this.gpsFilter,
+            this.tagFilter,
+            this.locationFilter,
+          ]
+        : [this.mediaFilter, this.sourceFilter, this.yearFilter, this.categoryFilter, this.gpsFilter, this.tagFilter, this.locationFilter];
+  });
 
   /**
    * The filters the sidebar lists, those of the view with options to pick from; the categories and GPS are listed
@@ -173,6 +273,7 @@ export class GalleryComponent implements OnInit {
   readonly filterItems = computed<readonly FilterPanelItem[]>(() => {
     const viewFilters = this.viewFilters();
     const items: FilterPanelItem[] = [
+      {filter: this.mediaFilter, label: 'Media'},
       {filter: this.sourceFilter, label: 'Sources'},
       {filter: this.folderFilter, label: 'Folders', searchable: true},
       {filter: this.yearFilter, label: 'Years'},
@@ -215,6 +316,14 @@ export class GalleryComponent implements OnInit {
   /** Whether the page lists the photos that are copies of one another, by their groups, rather than the filtered ones. */
   readonly showDuplicates = signal(false);
   readonly duplicateGroups = signal<PhotoDuplicateGroup[]>([]);
+  readonly videoDuplicateGroups = signal<VideoDuplicateGroup[]>([]);
+
+  /** The groups of video copies listed, those with a copy taken in one of the years picked. */
+  readonly shownVideoDuplicateGroups = computed(() => {
+    const years = this.yearFilter.values();
+
+    return this.videoDuplicateGroups().filter((group) => group.videos.some((video) => takenIn(video.dateTimeTaken, years)));
+  });
 
   /** The view of the sidebar the page shows, the camera uploads until the user picks another. */
   readonly view = computed<GalleryView>(() =>
@@ -310,6 +419,8 @@ export class GalleryComponent implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly userPhotosService = inject(UserPhotosService);
+  private readonly videosService = inject(VideosService);
+  private readonly photoViewerService = inject(PhotoViewerService);
   private readonly usersPhotoSourcesClient = inject(UsersPhotoSourcesClient);
   private readonly toastService = inject(ToastService);
 
@@ -329,8 +440,10 @@ export class GalleryComponent implements OnInit {
   private areaConst = 'area';
   private duplicatesConst = 'duplicates';
   private deletedConst = 'deleted';
+  private mediaConst = 'media';
 
   private photosRequest?: Subscription;
+  private videosRequest?: Subscription;
   private facetsRequest?: Subscription;
   /** The filter the options of the filters were last narrowed down for, so that they are asked for once for each. */
   private facetsFilter: string | null = null;
@@ -411,6 +524,7 @@ export class GalleryComponent implements OnInit {
         this.allFolders.set(params[this.allFoldersConst] === 'true');
         // an address that is not an area leaves the photos taken anywhere, rather than none
         this.area.set(parseMapArea(params[this.areaConst]));
+        this.mediaFilter.request(params[this.mediaConst]);
         this.showDuplicates.set(params[this.duplicatesConst] === 'true');
         this.showDeleted.set(!this.showDuplicates() && params[this.deletedConst] === 'true');
       },
@@ -419,6 +533,7 @@ export class GalleryComponent implements OnInit {
     // these options are known up front, so a value the address asks for that is not one is dropped before asking
     this.categoryFilter.setOptions(CATEGORY_OPTIONS);
     this.gpsFilter.setOptions(GPS_OPTIONS);
+    this.mediaFilter.setOptions(MEDIA_OPTIONS);
 
     this.setImages();
     this.addQueryString();
@@ -503,6 +618,7 @@ export class GalleryComponent implements OnInit {
     }
 
     for (const filter of [
+      this.mediaFilter,
       this.sourceFilter,
       this.folderFilter,
       this.yearFilter,
@@ -656,6 +772,48 @@ export class GalleryComponent implements OnInit {
     this.setImages();
   }
 
+  /** Plays the video, stepping through the videos of the page in the order the grid shows them. */
+  playVideo(video: Video): void {
+    const playlist = this.photos()
+      .map((photo) => this.videosByAdapterId().get(photo.id))
+      .filter((shown): shown is Video => shown !== undefined);
+
+    this.playlistVideos.set(playlist.length > 0 ? playlist : this.videos());
+    this.playingIndex.set(this.playlistVideos()!.indexOf(video));
+  }
+
+  /** Plays the copy of the duplicates, stepping through every video copy listed. */
+  playVideoCopy(video: Video): void {
+    this.playlistVideos.set(this.shownVideoDuplicateGroups().flatMap((group) => group.videos));
+    this.playingIndex.set(this.playlistVideos()!.indexOf(video));
+  }
+
+  /**
+   * A click on the map: a video plays, stepping through the videos of its spot; a photo opens in the viewer, stepping
+   * through the photos of its spot.
+   */
+  onMapOpened(selection: PhotoSelection): void {
+    const byAdapterId = this.videosByAdapterId();
+    const clicked = selection.photos[selection.index];
+    const video = clicked ? byAdapterId.get(clicked.id) : undefined;
+
+    if (video) {
+      const playlist = selection.photos.map((photo) => byAdapterId.get(photo.id)).filter((shown): shown is Video => shown !== undefined);
+
+      this.playlistVideos.set(playlist);
+      this.playingIndex.set(playlist.indexOf(video));
+
+      return;
+    }
+
+    const photos = selection.photos.filter((photo) => !byAdapterId.has(photo.id));
+
+    this.photoViewerService.open(
+      photos,
+      photos.findIndex((photo) => photo.id === clicked?.id),
+    );
+  }
+
   /**
    * Deletes the copies picked of the photo of the grid. They leave their group, and the group goes once a single photo
    * is left in it. When the photo of the grid is one of them, a copy left takes its place, as the server would show
@@ -729,6 +887,12 @@ export class GalleryComponent implements OnInit {
   tagsUpdated({photo, tags}: PhotoTagsChange): void {
     this.photos.update((photos) => photos.map((shown) => (shown.id === photo.id ? {...shown, tags} : shown)));
 
+    const video = this.videosByAdapterId().get(photo.id);
+
+    if (video) {
+      this.videos.update((videos) => videos.map((shown) => (shown.id === video.id ? {...shown, tags} : shown)));
+    }
+
     // a tag may have been made, or taken off its last photo, and the counts have changed
     this.loadTags(true);
     this.loadFacets(true);
@@ -741,6 +905,15 @@ export class GalleryComponent implements OnInit {
 
     this.photos.update((photos) =>
       photos.map((shown) => {
+        const video = this.videosByAdapterId().get(shown.id);
+        const tags = tagsById.get(String(shown.id)) ?? (video ? tagsById.get(String(video.id)) : undefined);
+
+        return tags ? {...shown, tags} : shown;
+      }),
+    );
+
+    this.videos.update((videos) =>
+      videos.map((shown) => {
         const tags = tagsById.get(String(shown.id));
 
         return tags ? {...shown, tags} : shown;
@@ -896,6 +1069,10 @@ export class GalleryComponent implements OnInit {
       .append(this.pageSizeConst, this.pageSize.toString())
       .append(this.sortConst, this.selectedSortOrder());
 
+    for (const media of this.mediaFilter.values()) {
+      params = params.append(this.mediaConst, media);
+    }
+
     for (const sourceId of this.sourceFilter.values()) {
       params = params.append(this.sourceConst, sourceId.toString());
     }
@@ -956,9 +1133,16 @@ export class GalleryComponent implements OnInit {
 
   private setImages() {
     this.photosRequest?.unsubscribe();
+    this.videosRequest?.unsubscribe();
+    this.playlistVideos.set(null);
+    this.playingIndex.set(null);
+    this.photoPage = [];
+    this.videoPage = [];
+    this.videos.set([]);
 
     if (this.showDuplicates()) {
       this.loadDuplicates();
+      this.loadVideoDuplicates();
       this.loadFacets();
 
       return;
@@ -969,7 +1153,8 @@ export class GalleryComponent implements OnInit {
 
     if (this.nothingSelected()) {
       this.photos.set([]);
-      this.totalCount.set(0);
+      this.photoTotal.set(0);
+      this.videoTotal.set(0);
       this.failed.set(false);
       this.showSpinner.set(false);
 
@@ -982,29 +1167,203 @@ export class GalleryComponent implements OnInit {
     const filter = this.photoFilter();
 
     if (this.selectedViewMode() === 'map') {
-      this.loadMapPhotos(this.mapFilter());
+      if (this.showsPhotos()) {
+        this.loadMapPhotos(this.mapFilter());
+      } else {
+        this.photoTotal.set(0);
+      }
+
+      if (this.showsVideos()) {
+        this.loadMapVideos();
+      } else {
+        this.videoTotal.set(0);
+      }
 
       return;
     }
 
-    // a request still on its way is dropped, so an answer for the previous filter cannot land after this one
-    this.photosRequest = this.userPhotosService
-      .getUserPhotos(this.userId, this.pageSize, this.pageSize * this.pageIndex, this.selectedSortOrder(), filter)
+    // a page of the photos and of the videos of the page is asked for of each, so that the two together land on it
+    const top = this.pageSize * (this.pageIndex + 1);
+
+    if (!this.showsPhotos()) {
+      this.photoTotal.set(0);
+    } else {
+      // a request still on its way is dropped, so an answer for the previous filter cannot land after this one
+      this.photosRequest = this.fetchUpTo(top, (chunkTop, skip) =>
+        this.userPhotosService.getUserPhotos(this.userId, chunkTop, skip, this.selectedSortOrder(), filter),
+      )
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (pagedResponse) => {
+            this.photoTotal.set(pagedResponse.total);
+            this.photoPage = pagedResponse.values;
+            this.mergeItems();
+            this.showSpinner.set(false);
+
+            // the grid of the new photos is drawn first
+            afterNextRender(() => this.updateActiveMonth(), {injector: this.injector});
+          },
+          error: (error) => {
+            this.photoPage = [];
+            this.photoTotal.set(0);
+            this.mergeItems();
+            this.failed.set(true);
+            this.showSpinner.set(false);
+            this.toastService.error('Could not load the photos.', error);
+          },
+        });
+    }
+
+    if (this.showsVideos()) {
+      this.loadVideoPage(top);
+    } else {
+      this.videoTotal.set(0);
+    }
+  }
+
+  /**
+   * The photos and the videos asked for so far, merged by the dates they were taken in, in the order picked, as the
+   * page of them: each endpoint was asked for everything up to the end of this page, so the merged page is exact.
+   */
+  private mergeItems(onMap = false): void {
+    const direction = onMap || this.selectedSortOrder() === 'asc' ? 1 : -1;
+    const byDate = (a: Date | string, b: Date | string) => (new Date(a).getTime() - new Date(b).getTime()) * direction;
+    const items = [...this.photoPage, ...this.videoPage.map(videoAdapter)].sort((a, b) => byDate(a.dateTimeTaken, b.dateTimeTaken));
+    const skip = this.pageSize * this.pageIndex;
+
+    this.videos.set([...this.videoPage].sort((a, b) => byDate(a.dateTimeTaken, b.dateTimeTaken)));
+    this.photos.set(onMap ? items : items.slice(skip, skip + this.pageSize));
+  }
+
+  /** The folders to ask for the videos of: the camera uploads by theirs of the phones, all the videos by the folders picked. */
+  private videoFolders(): readonly string[] {
+    return this.view() === 'all' ? this.folderFilter.values() : CAMERA_FOLDERS;
+  }
+
+  private videoTagQuery(): {tagIds: readonly number[]; untagged: boolean} {
+    const tags = this.tagFilter.values();
+
+    return {tagIds: tags.filter((tag) => tag !== UNTAGGED), untagged: tags.includes(UNTAGGED)};
+  }
+
+  private videoLocationQuery(): {locationIds: readonly number[]; unknownLocation: boolean} {
+    const locations = this.locationFilter.values();
+
+    return {
+      locationIds: locations.filter((location) => location !== UNKNOWN_LOCATION),
+      unknownLocation: locations.includes(UNKNOWN_LOCATION),
+    };
+  }
+
+  /**
+   * Everything up to `end` of a paged endpoint, asked for in chunks of `MAX_TOP` at once, since the backend takes no
+   * more than that per request: the page beyond the first of a full page size needs more than one chunk of each kind.
+   */
+  private fetchUpTo<T>(end: number, fetch: (top: number, skip: number) => Observable<PagedResponse<T>>): Observable<PagedResponse<T>> {
+    const chunks: Observable<PagedResponse<T>>[] = [];
+
+    for (let skip = 0; skip < end; skip += MAX_TOP) {
+      chunks.push(fetch(Math.min(MAX_TOP, end - skip), skip));
+    }
+
+    if (chunks.length === 0) {
+      const empty = new PagedResponse<T>();
+      empty.total = 0;
+      empty.values = [];
+      empty.limit = 0;
+      empty.offset = 0;
+
+      return of(empty);
+    }
+
+    return forkJoin(chunks).pipe(
+      map((responses) => {
+        const merged = new PagedResponse<T>();
+        merged.total = responses[0].total;
+        merged.values = responses.flatMap((response) => response.values);
+        merged.limit = end;
+        merged.offset = 0;
+
+        return merged;
+      }),
+    );
+  }
+
+  /** A page of the videos, asked for along with the photos; the photos stay shown when the videos could not be loaded. */
+  private loadVideoPage(top: number): void {
+    const {tagIds, untagged} = this.videoTagQuery();
+    const {locationIds, unknownLocation} = this.videoLocationQuery();
+
+    this.videosRequest = this.fetchUpTo(top, (chunkTop, skip) =>
+      this.videosService.getUserVideos(
+        this.userId,
+        chunkTop,
+        skip,
+        this.selectedSortOrder(),
+        this.videoFolders(),
+        this.yearFilter.values(),
+        locationIds,
+        unknownLocation,
+        tagIds,
+        untagged,
+      ),
+    )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (pagedResponse) => {
-          this.totalCount.set(pagedResponse.total);
-          this.photos.set(pagedResponse.values);
-          this.showSpinner.set(false);
+          this.videoTotal.set(pagedResponse.total);
+          this.videoPage = pagedResponse.values;
+          this.mergeItems();
 
-          // the grid of the new photos is drawn first
-          afterNextRender(() => this.updateActiveMonth(), {injector: this.injector});
+          // with the videos alone shown there are no photos to wait for
+          if (!this.showsPhotos()) {
+            this.showSpinner.set(false);
+          }
         },
         error: (error) => {
-          this.photos.set([]);
-          this.failed.set(true);
-          this.showSpinner.set(false);
-          this.toastService.error('Could not load the photos.', error);
+          this.videoTotal.set(0);
+          this.videoPage = [];
+          this.mergeItems();
+
+          if (!this.showsPhotos()) {
+            this.failed.set(true);
+            this.showSpinner.set(false);
+          }
+
+          this.toastService.error('Could not load the videos.', error);
+        },
+      });
+  }
+
+  /** Every video with a location the filters take, at once: the map clusters them, so it has no pages. */
+  private loadMapVideos(): void {
+    const {tagIds, untagged} = this.videoTagQuery();
+    const {locationIds, unknownLocation} = this.videoLocationQuery();
+
+    this.videosRequest = this.videosService
+      .getUserGeotaggedVideos(this.userId, this.videoFolders(), this.yearFilter.values(), locationIds, unknownLocation, tagIds, untagged)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (videos) => {
+          this.videoTotal.set(videos.length);
+          this.videoPage = videos;
+          this.mergeItems(true);
+
+          if (!this.showsPhotos()) {
+            this.showSpinner.set(false);
+          }
+        },
+        error: (error) => {
+          this.videoTotal.set(0);
+          this.videoPage = [];
+          this.mergeItems(true);
+
+          if (!this.showsPhotos()) {
+            this.failed.set(true);
+            this.showSpinner.set(false);
+          }
+
+          this.toastService.error('Could not load the videos.', error);
         },
       });
   }
@@ -1016,12 +1375,15 @@ export class GalleryComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (photos) => {
-          this.totalCount.set(photos.length);
-          this.photos.set(photos);
+          this.photoTotal.set(photos.length);
+          this.photoPage = photos;
+          this.mergeItems(true);
           this.showSpinner.set(false);
         },
         error: (error) => {
-          this.photos.set([]);
+          this.photoPage = [];
+          this.photoTotal.set(0);
+          this.mergeItems(true);
           this.failed.set(true);
           this.showSpinner.set(false);
           this.toastService.error('Could not load the photos.', error);
@@ -1197,6 +1559,20 @@ export class GalleryComponent implements OnInit {
       });
   }
 
+  /** The groups of video copies, listed under the photo copies; they load without holding up the photos. */
+  private loadVideoDuplicates(): void {
+    this.videosService
+      .getUserVideoDuplicates(this.userId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (groups) => this.videoDuplicateGroups.set(groups),
+        error: (error) => {
+          this.videoDuplicateGroups.set([]);
+          this.toastService.error('Could not load the duplicate videos.', error);
+        },
+      });
+  }
+
   /** Loads the groups of copies to mark the photos that have any, with no spinner, as the photos are what is waited for. */
   private loadDuplicateMarks(): void {
     this.userPhotosService
@@ -1244,7 +1620,8 @@ export class GalleryComponent implements OnInit {
     }
 
     this.photos.update((photos) => photos.filter((shown) => shown.id !== photoId));
-    this.totalCount.update((count) => count - 1);
+    this.photoPage = this.photoPage.filter((shown) => shown.id !== photoId);
+    this.photoTotal.update((count) => count - 1);
 
     // the page was emptied, but the photos after it would move up into it
     if (this.photos().length === 0 && this.totalCount() > 0) {

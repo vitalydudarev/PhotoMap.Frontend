@@ -90,7 +90,7 @@ export class VideoPlayerComponent {
 
   private setPageInert(inert: boolean): void {
     // The player is a sibling of the page's toolbar and grid, not of the whole page, so the page around it is inert.
-    for (const element of this.document.querySelectorAll<HTMLElement>('app-root > header, .videos > .sidebar, .videos > .main')) {
+    for (const element of this.document.querySelectorAll<HTMLElement>('app-root > header, .gallery > .sidebar, .gallery > .main')) {
       element.toggleAttribute('inert', inert);
     }
   }

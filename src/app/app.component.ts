@@ -23,7 +23,6 @@ export class AppComponent {
 
   readonly menuItems: readonly MenuItem[] = [
     {title: 'Gallery', route: '/gallery', icon: 'grid'},
-    {title: 'Videos', route: '/videos', icon: 'video'},
     {title: 'Map', route: '/map', icon: 'map'},
     {title: 'Data Sources', route: '/data-sources', icon: 'cloud'},
   ];

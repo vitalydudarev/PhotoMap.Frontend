@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {PhotoTag, PhotoTags, TAGS_PER_PHOTO, TAG_MAX_LENGTH, cleanTagName, sameTag, tagUseCount} from 'src/app/core/models/photo-tag.model';
-import {Observable, map} from 'rxjs';
+import {Observable, forkJoin, map, of} from 'rxjs';
 import {ToastService} from 'src/app/core/services/toast.service';
 import {UserPhotosService} from 'src/app/core/services/user-photos.service';
 import {VideosService} from 'src/app/core/services/videos.service';
@@ -49,6 +49,9 @@ let nextId = 0;
 export class PhotosBulkTagEditorComponent {
   /** The IDs of the photos, or of the videos, to add the tags to, see `kind`. */
   readonly photoIds = input.required<readonly string[]>();
+
+  /** The IDs of the videos to add the tags to as well, when photos and videos are tagged together. */
+  readonly videoIds = input<readonly string[]>([]);
   readonly userId = input.required<number>();
 
   /** Whether photos or videos are tagged, which take the same tags. */
@@ -75,9 +78,11 @@ export class PhotosBulkTagEditorComponent {
   readonly full = computed(() => this.names().length >= TAGS_PER_PHOTO);
 
   readonly title = computed(() => {
-    const count = this.photoIds().length;
+    const count = this.photoIds().length + this.videoIds().length;
 
-    return `Add tags to ${count} ${count === 1 ? this.kind() : this.kind() + 's'}`;
+    return this.videoIds().length > 0 && this.photoIds().length > 0 && this.kind() === 'photo'
+      ? `Add tags to ${count} items`
+      : `Add tags to ${count} ${count === 1 ? this.kind() : this.kind() + 's'}`;
   });
 
   readonly listId = `photos-bulk-tag-options-${nextId++}`;
@@ -185,12 +190,20 @@ export class PhotosBulkTagEditorComponent {
 
     this.saving.set(true);
 
-    const request: Observable<PhotoTags[]> =
-      this.kind() === 'video'
-        ? this.videosService
-            .addVideoTags(this.userId(), this.photoIds(), names)
-            .pipe(map((videoTags) => videoTags.map(({videoId, tags}) => ({photoId: videoId, tags}))))
-        : this.userPhotosService.addPhotoTags(this.userId(), this.photoIds(), names);
+    const asPhotoTags = (videoTags: readonly {videoId: string; tags: string[]}[]): PhotoTags[] =>
+      videoTags.map(({videoId, tags}) => ({photoId: videoId, tags}));
+    const photos =
+      this.photoIds().length === 0
+        ? of<PhotoTags[]>([])
+        : this.kind() === 'video'
+          ? this.videosService.addVideoTags(this.userId(), this.photoIds(), names).pipe(map(asPhotoTags))
+          : this.userPhotosService.addPhotoTags(this.userId(), this.photoIds(), names);
+    const videos =
+      this.videoIds().length === 0
+        ? of<PhotoTags[]>([])
+        : this.videosService.addVideoTags(this.userId(), this.videoIds(), names).pipe(map(asPhotoTags));
+
+    const request: Observable<PhotoTags[]> = forkJoin([photos, videos]).pipe(map(([photoTags, videoTags]) => [...photoTags, ...videoTags]));
 
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (photoTags) => {
