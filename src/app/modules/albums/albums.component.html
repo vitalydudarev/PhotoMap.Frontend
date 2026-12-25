@@ -1,0 +1,50 @@
+@if (detail(); as album) {
+  <div class="albums-detail">
+    <div class="albums-detail-header">
+      <button appButton="ghost" size="sm" type="button" (click)="close()"><app-icon name="chevron-left" [size]="16" /> Albums</button>
+      <h1>{{ album.name }}</h1>
+      <p class="albums-count">{{ itemCount(album) }}</p>
+    </div>
+
+    @if (detailFailed()) {
+      <p>Could not load this album. <button appButton="tonal" size="sm" type="button" (click)="open(album)">Try again</button></p>
+    } @else {
+      <app-photos-thumb-view [photos]="items()" [videos]="videosByAdapterId()" [fullWidth]="true" (playVideo)="playVideo($event)" />
+    }
+  </div>
+} @else {
+  <div class="albums">
+    <div class="albums-header">
+      <h1>Albums</h1>
+    </div>
+
+    <p class="albums-note">
+      Albums of the trips away from where you live, generated automatically from the photos and videos of the camera uploads: the city most
+      of them were taken in is home, and a trip is the items away from there between coming home, up to a week apart at most.
+    </p>
+
+    @if (loading()) {
+      <app-spinner [size]="28" label="Loading albums" />
+    } @else if (failed()) {
+      <p>Could not load the albums. <button appButton="tonal" size="sm" type="button" (click)="retry()">Try again</button></p>
+    } @else if (albums().length === 0) {
+      <p class="albums-empty">No albums yet. Trips away from home in the camera uploads become albums automatically.</p>
+    } @else {
+      <div class="album-grid">
+        @for (album of albums(); track album.id) {
+          <button class="album-card" type="button" (click)="open(album)" [attr.aria-label]="'Open ' + album.name">
+            @if (album.coverThumbnailUrl) {
+              <img class="album-cover" [src]="album.coverThumbnailUrl" [alt]="album.name" loading="lazy" />
+            } @else {
+              <span class="album-cover album-cover--empty"><app-icon name="image" [size]="32" /></span>
+            }
+            <span class="album-name">{{ album.name }}</span>
+            <span class="album-count">{{ itemCount(album) }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+}
+
+<app-video-player [videos]="playlistVideos()" [(index)]="playingIndex" />

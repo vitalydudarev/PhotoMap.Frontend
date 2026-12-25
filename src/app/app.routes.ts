@@ -1,5 +1,6 @@
 import {Routes} from '@angular/router';
 
+import {AlbumsComponent} from './modules/albums/albums.component';
 import {DataSourcesComponent} from './modules/data-sources/data-sources.component';
 import {GalleryComponent} from './modules/gallery/gallery.component';
 import {MapComponent} from './modules/map/map.component';
@@ -17,6 +18,7 @@ export const routes: Routes = [
   // the videos are shown in the gallery now, with a play badge on each
   {path: 'videos', redirectTo: 'gallery'},
   {path: 'map', component: MapComponent, title: 'Map · Photo Map'},
+  {path: 'albums', component: AlbumsComponent, title: 'Albums · Photo Map'},
   {
     path: 'data-sources',
     component: DataSourcesComponent,
