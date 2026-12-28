@@ -7,44 +7,247 @@
     </div>
 
     @if (detailFailed()) {
-      <p>Could not load this album. <button appButton="tonal" size="sm" type="button" (click)="open(album)">Try again</button></p>
+      <p class="albums-state">
+        Could not load this album. <button appButton="tonal" size="sm" type="button" (click)="open(album)">Try again</button>
+      </p>
     } @else {
-      <app-photos-thumb-view [photos]="items()" [videos]="videosByAdapterId()" [fullWidth]="true" (playVideo)="playVideo($event)" />
+      <div class="albums-thumbs">
+        <app-photos-thumb-view
+          class="albums-grid-wrap"
+          [photos]="items()"
+          [videos]="videosByAdapterId()"
+          [fullWidth]="true"
+          (playVideo)="playVideo($event)"
+        />
+
+        @if (itemTimelineMonths().length > 1) {
+          <app-gallery-timeline
+            class="timeline"
+            [months]="itemTimelineMonths()"
+            [active]="activeMonth()"
+            (monthSelect)="monthSelected($event)"
+          />
+        }
+      </div>
     }
   </div>
 } @else {
   <div class="albums">
     <div class="albums-header">
       <h1>Albums</h1>
+      <button appButton="filled" type="button" (click)="newGroup()"><app-icon name="plus" [size]="16" /> New album group</button>
     </div>
 
     <p class="albums-note">
       Albums of the trips away from where you live, generated automatically from the photos and videos of the camera uploads: the city most
-      of them were taken in is home, and a trip is the items away from there between coming home, up to a week apart at most.
+      of them were taken in is home, and a trip is the items away from there between coming home, up to a week apart at most. Organise them
+      into album groups of your own, with the <b>⋯</b> on an album.
     </p>
 
     @if (loading()) {
-      <app-spinner [size]="28" label="Loading albums" />
+      <app-spinner class="albums-state" [size]="28" label="Loading albums" />
     } @else if (failed()) {
-      <p>Could not load the albums. <button appButton="tonal" size="sm" type="button" (click)="retry()">Try again</button></p>
+      <p class="albums-state">
+        Could not load the albums. <button appButton="tonal" size="sm" type="button" (click)="retry()">Try again</button>
+      </p>
     } @else if (albums().length === 0) {
       <p class="albums-empty">No albums yet. Trips away from home in the camera uploads become albums automatically.</p>
     } @else {
-      <div class="album-grid">
-        @for (album of albums(); track album.id) {
-          <button class="album-card" type="button" (click)="open(album)" [attr.aria-label]="'Open ' + album.name">
-            @if (album.coverThumbnailUrl) {
-              <img class="album-cover" [src]="album.coverThumbnailUrl" [alt]="album.name" loading="lazy" />
-            } @else {
-              <span class="album-cover album-cover--empty"><app-icon name="image" [size]="32" /></span>
-            }
-            <span class="album-name">{{ album.name }}</span>
-            <span class="album-count">{{ itemCount(album) }}</span>
-          </button>
+      <div class="albums-thumbs">
+        <div class="albums-grid-wrap">
+          @if (groups().length > 0) {
+            <div class="group-grid">
+              @for (group of groups(); track group.id) {
+                <div class="group-card">
+                  <button
+                    class="group-open"
+                    type="button"
+                    (click)="viewGroup(group)"
+                    [attr.aria-label]="'Show the albums of ' + group.name"
+                  >
+                    @if (groupCoverAlbums(group).length > 0) {
+                      <span class="group-mosaic" [class]="'group-mosaic group-mosaic--' + groupCoverAlbums(group).length">
+                        @for (cover of groupCoverAlbums(group); track cover.id) {
+                          <img class="group-mosaic-cover" [src]="cover.coverThumbnailUrl" [alt]="cover.name" loading="lazy" />
+                        }
+                      </span>
+                    } @else {
+                      <span class="group-mosaic group-mosaic--empty"><app-icon name="image" [size]="32" /></span>
+                    }
+                    <span class="group-badge"><app-icon name="grid" [size]="12" /> {{ groupAlbums(group).length }}</span>
+                    <span class="group-name">{{ group.name }}</span>
+                    <span class="group-counts">{{ groupCounts(group) }}</span>
+                    <span class="group-view">View group <app-icon name="chevron-right" [size]="12" /></span>
+                  </button>
+
+                  <button
+                    class="card-menu-button"
+                    type="button"
+                    [attr.aria-label]="'Group options for ' + group.name"
+                    [attr.aria-expanded]="isMenuOpen('group', group.id)"
+                    (click)="toggleMenu($event, 'group', group.id)"
+                  >
+                    ⋯
+                  </button>
+
+                  @if (isMenuOpen('group', group.id)) {
+                    <div class="card-menu" role="menu">
+                      <button type="button" role="menuitem" (click)="pickGroupAlbums(group)">Add albums…</button>
+                      <button type="button" role="menuitem" (click)="renameGroup(group)">Rename</button>
+                      <button type="button" role="menuitem" class="card-menu-item--danger" (click)="askDeleteGroup(group)">
+                        Delete group
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <div class="albums-scope">
+            <h2>
+              {{ scope() === 'all' ? 'All albums' : scope() === 'grouped' ? 'Grouped albums' : 'Ungrouped albums' }}
+              <span class="albums-scope-count"
+                >{{
+                  scope() === 'ungrouped'
+                    ? (sections()[0]?.albums?.length ?? 0)
+                    : scope() === 'grouped'
+                      ? groupedAlbumCount()
+                      : albums().length
+                }}
+                albums</span
+              >
+            </h2>
+            <app-segmented aria-label="Which albums to show" [options]="scopeOptions" [(value)]="scope" />
+          </div>
+
+          @if (sections().length === 0) {
+            <p class="albums-empty albums-empty--section">
+              No groups yet. Make one with <b>New album group</b>, then add albums to it with the <b>⋯</b> on an album.
+            </p>
+          }
+
+          @for (section of sections(); track section.id) {
+            <section class="album-section" [attr.id]="section.group ? groupSectionId(section.group) : null">
+              <h3 class="album-section-title">
+                {{ section.title }} <span class="albums-scope-count">{{ section.albums.length }}</span>
+              </h3>
+
+              @if (section.albums.length > 0) {
+                <div class="album-grid">
+                  @for (album of section.albums; track album.id) {
+                    <ng-container *ngTemplateOutlet="albumCard; context: {album}"></ng-container>
+                  }
+                </div>
+              } @else if (section.group) {
+                <button appButton="outline" type="button" class="album-section-add" (click)="pickGroupAlbums(section.group)">
+                  <app-icon name="plus" [size]="16" /> Add albums to this group
+                </button>
+              }
+            </section>
+          }
+        </div>
+
+        @if (scope() === 'all' && albumTimelineMonths().length > 1) {
+          <app-gallery-timeline
+            class="timeline"
+            countNoun="album"
+            [months]="albumTimelineMonths()"
+            [active]="activeMonth()"
+            (monthSelect)="monthSelected($event)"
+          />
         }
       </div>
     }
   </div>
+}
+
+<ng-template #albumCard let-album="album">
+  <div class="album-card">
+    <button
+      class="album-open"
+      type="button"
+      (click)="open(album)"
+      [attr.aria-label]="'Open ' + album.name"
+      [attr.data-month]="albumMonthKey(album)"
+    >
+      @if (album.coverThumbnailUrl) {
+        <img class="album-cover" [src]="album.coverThumbnailUrl" [alt]="album.name" loading="lazy" />
+      } @else {
+        <span class="album-cover album-cover--empty"><app-icon name="image" [size]="32" /></span>
+      }
+      <span class="album-name">{{ album.name }}</span>
+      <span class="album-count">{{ itemCount(album) }}</span>
+    </button>
+
+    <button
+      class="card-menu-button"
+      type="button"
+      [attr.aria-label]="'Add ' + album.name + ' to a group'"
+      [attr.aria-expanded]="isMenuOpen('album', album.id)"
+      (click)="toggleMenu($event, 'album', album.id)"
+    >
+      ⋯
+    </button>
+
+    @if (isMenuOpen('album', album.id)) {
+      <div class="card-menu" role="menu" [attr.aria-label]="'Groups of ' + album.name">
+        <p class="card-menu-heading">Add to group</p>
+        @for (group of groups(); track group.id) {
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            [attr.aria-checked]="isInGroup(album, group)"
+            (click)="toggleAlbumInGroup(album, group)"
+          >
+            @if (isInGroup(album, group)) {
+              <app-icon name="check" [size]="14" />
+            } @else {
+              <span class="card-menu-check"></span>
+            }
+            {{ group.name }}
+          </button>
+        }
+        <button type="button" role="menuitem" (click)="newGroup(album.id)"><app-icon name="plus" [size]="14" /> New group…</button>
+      </div>
+    }
+  </div>
+</ng-template>
+
+@if (openMenu()) {
+  <button class="menu-backdrop" type="button" aria-label="Close menu" (click)="closeMenu()"></button>
+}
+
+@if (namingGroup(); as naming) {
+  <app-album-group-dialog
+    [heading]="naming.group ? 'Rename album group' : 'New album group'"
+    [confirmLabel]="naming.group ? 'Rename' : 'Create group'"
+    [initialName]="naming.group?.name ?? ''"
+    (nameSaved)="saveGroupName($event)"
+    (closed)="namingGroup.set(null)"
+  />
+}
+
+@if (pickingGroup(); as group) {
+  <app-album-group-dialog
+    mode="albums"
+    [heading]="'Albums in ' + group.name"
+    confirmLabel="Save"
+    [albums]="albums()"
+    [selectedAlbumIds]="group.albumIds"
+    (albumsSaved)="saveGroupAlbums($event)"
+    (closed)="pickingGroup.set(null)"
+  />
+}
+
+@if (deletingGroup(); as group) {
+  <app-confirm-dialog
+    [heading]="'Delete “' + group.name + '”?'"
+    message="The albums in it stay, they just belong to no group any more."
+    confirmLabel="Delete group"
+    (confirmed)="deleteGroupConfirmed()"
+    (closed)="deletingGroup.set(null)"
+  />
 }
 
 <app-video-player [videos]="playlistVideos()" [(index)]="playingIndex" />

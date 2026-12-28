@@ -16,6 +16,16 @@ export interface Album {
   coverThumbnailUrl?: string | null;
 }
 
+/**
+ * A user-made group of albums, such as "Family trips": albums are organised into groups on top of the albums the
+ * backend generates. An album may be in several groups at once, or in none.
+ */
+export interface AlbumGroup {
+  id: string;
+  name: string;
+  albumIds: string[];
+}
+
 /** Mirrors the backend's `AlbumDetailDto`: an album with the photos and videos in it, by the dates they were taken. */
 export interface AlbumDetail extends Album {
   photos: Photo[];

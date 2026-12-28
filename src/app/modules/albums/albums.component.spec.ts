@@ -1,8 +1,9 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {Observable, of} from 'rxjs';
-import {Album, AlbumDetail} from 'src/app/core/models/album.model';
+import {Album, AlbumDetail, AlbumGroup} from 'src/app/core/models/album.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {Video} from 'src/app/core/models/video.model';
+import {AlbumGroupsService} from 'src/app/core/services/album-groups.service';
 import {AlbumsService} from 'src/app/core/services/albums.service';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -59,15 +60,23 @@ describe('AlbumsComponent', () => {
     ),
   };
 
+  const groupsService = {
+    getUserAlbumGroups: vi.fn((): Observable<AlbumGroup[]> => of([])),
+  };
+
   const text = () => fixture.nativeElement.textContent as string;
 
   beforeEach(async () => {
     service.getUserAlbums.mockClear();
     service.getUserAlbum.mockClear();
+    groupsService.getUserAlbumGroups.mockClear();
 
     await TestBed.configureTestingModule({
       imports: [AlbumsComponent],
-      providers: [{provide: AlbumsService, useValue: service}],
+      providers: [
+        {provide: AlbumsService, useValue: service},
+        {provide: AlbumGroupsService, useValue: groupsService},
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(AlbumsComponent);

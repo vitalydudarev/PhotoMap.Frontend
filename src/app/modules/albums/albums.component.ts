@@ -1,16 +1,45 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal} from '@angular/core';
+import {DOCUMENT, NgTemplateOutlet} from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {Album, AlbumDetail} from 'src/app/core/models/album.model';
+import {Album, AlbumDetail, AlbumGroup} from 'src/app/core/models/album.model';
+import {PhotoMonth, photoMonthKey, photoMonthKeyOf} from 'src/app/core/models/photo-month.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {Video} from 'src/app/core/models/video.model';
+import {AlbumGroupsService} from 'src/app/core/services/album-groups.service';
 import {AlbumsService} from 'src/app/core/services/albums.service';
 import {ToastService} from 'src/app/core/services/toast.service';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
+import {ConfirmDialogComponent} from 'src/app/shared/ui/confirm/confirm-dialog.component';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
+import {SegmentedComponent, SegmentedOption} from 'src/app/shared/ui/segmented/segmented.component';
 import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
+import {AlbumGroupDialogComponent} from './album-group-dialog/album-group-dialog.component';
+import {GalleryTimelineComponent} from '../gallery/gallery-timeline/gallery-timeline.component';
 import {PhotosThumbViewComponent} from '../shared/photos-thumb-view/photos-thumb-view.component';
 import {VideoPlayerComponent} from '../videos/video-player/video-player.component';
+
+/** Which albums the page shows: all of them, only the grouped ones, or only the ones in no group. */
+export type AlbumScope = 'all' | 'grouped' | 'ungrouped';
+
+/** A section of the page: the albums of one group, or the albums in no group when the `group` is null. */
+export interface AlbumSection {
+  id: string;
+  title: string;
+  group: AlbumGroup | null;
+  albums: readonly Album[];
+}
 
 /** The videos stand in for a photo in the grid, by an ID made of this and their own, so the two never collide. */
 const VIDEO_ID_PREFIX = 'video:';
@@ -40,12 +69,91 @@ function videoAdapter(video: Video): Photo {
   templateUrl: './albums.component.html',
   styleUrl: './albums.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ButtonDirective, IconComponent, PhotosThumbViewComponent, SpinnerComponent, VideoPlayerComponent],
+  imports: [
+    AlbumGroupDialogComponent,
+    ButtonDirective,
+    ConfirmDialogComponent,
+    GalleryTimelineComponent,
+    IconComponent,
+    NgTemplateOutlet,
+    PhotosThumbViewComponent,
+    SegmentedComponent,
+    SpinnerComponent,
+    VideoPlayerComponent,
+  ],
+  host: {
+    '(window:scroll)': 'scheduleActiveMonth()',
+    '(window:resize)': 'scheduleActiveMonth()',
+  },
 })
 export class AlbumsComponent implements OnInit {
   readonly albums = signal<readonly Album[]>([]);
   readonly loading = signal(true);
   readonly failed = signal(false);
+
+  /** The album groups of the user, and the albums in each. */
+  readonly groups = signal<readonly AlbumGroup[]>([]);
+
+  /** Which albums are shown: all, the grouped ones, or the ones in no group. */
+  readonly scope = signal<AlbumScope>('all');
+
+  readonly scopeOptions: readonly SegmentedOption<AlbumScope>[] = [
+    {value: 'all', label: 'All'},
+    {value: 'grouped', label: 'Grouped'},
+    {value: 'ungrouped', label: 'Ungrouped'},
+  ];
+
+  /** The sections shown, by the scope: one per group, and the ungrouped albums as a section of their own. */
+  readonly sections = computed<AlbumSection[]>(() => {
+    const albumsById = new Map(this.albums().map((album) => [album.id, album]));
+    const grouped = new Set<string>();
+    const groupSections: AlbumSection[] = this.groups().map((group) => {
+      const albums = group.albumIds.flatMap((id) => {
+        grouped.add(id);
+
+        const album = albumsById.get(id);
+
+        return album ? [album] : [];
+      });
+
+      return {id: group.id, title: group.name, group, albums};
+    });
+    const ungrouped: AlbumSection = {
+      id: 'ungrouped',
+      title: 'Ungrouped',
+      group: null,
+      albums: this.albums().filter((album) => !grouped.has(album.id)),
+    };
+
+    if (this.scope() === 'grouped') {
+      return groupSections;
+    }
+
+    if (this.scope() === 'ungrouped') {
+      return ungrouped.albums.length > 0 ? [ungrouped] : [];
+    }
+
+    return [...groupSections, ...(ungrouped.albums.length > 0 ? [ungrouped] : [])];
+  });
+
+  /** How many of the albums are in a group. */
+  readonly groupedAlbumCount = computed(() => {
+    const ids = new Set(this.groups().flatMap((group) => group.albumIds));
+
+    return this.albums().filter((album) => ids.has(album.id)).length;
+  });
+
+  /** The menu open on an album or a group card, by what it is and its ID; none when all are closed. */
+  readonly openMenu = signal<{kind: 'album' | 'group'; id: string} | null>(null);
+
+  /** The group being named: made when null, with an album to add to it once made when given. */
+  readonly namingGroup = signal<{group: AlbumGroup | null; addAlbumId?: string} | null>(null);
+
+  /** The group whose albums are being picked. */
+  readonly pickingGroup = signal<AlbumGroup | null>(null);
+
+  /** The group being deleted, asked about first. */
+  readonly deletingGroup = signal<AlbumGroup | null>(null);
 
   /** The album opened, none while the albums themselves are listed. */
   readonly detail = signal<AlbumDetail | null>(null);
@@ -72,14 +180,37 @@ export class AlbumsComponent implements OnInit {
   readonly playlistVideos = signal<readonly Video[]>([]);
   readonly playingIndex = signal<number | null>(null);
 
+  /** The months the listed albums start in, in the order they are shown in, with how many of them each. */
+  readonly albumTimelineMonths = computed(() => this.monthsOf(this.albums().map((album) => album.startsOn)));
+
+  /** The months the items of the opened album were taken in, in the order they are shown in, with how many of them each. */
+  readonly itemTimelineMonths = computed(() => this.monthsOf(this.items().map((item) => item.dateTimeTaken)));
+
+  /** The month of the album, or of the item of the opened album, at the top of the window, by its key, see `photoMonthKey`. */
+  readonly activeMonth = signal<string | null>(null);
+
   private readonly destroyRef = inject(DestroyRef);
   private readonly albumsService = inject(AlbumsService);
+  private readonly albumGroupsService = inject(AlbumGroupsService);
   private readonly toastService = inject(ToastService);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   private userId = 1;
+  private activeMonthFrame: number | null = null;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.activeMonthFrame !== null) {
+        cancelAnimationFrame(this.activeMonthFrame);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.loadAlbums();
+    this.loadGroups();
   }
 
   /** Asks for the albums again, after they could not be loaded. */
@@ -95,7 +226,12 @@ export class AlbumsComponent implements OnInit {
       .getUserAlbum(this.userId, album.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (detail) => this.detail.set(detail),
+        next: (detail) => {
+          this.detail.set(detail);
+
+          // the grid of the album is drawn first
+          this.refreshActiveMonth();
+        },
         error: (error) => {
           this.detailFailed.set(true);
           this.toastService.error('Could not load the album.', error);
@@ -107,6 +243,31 @@ export class AlbumsComponent implements OnInit {
   close(): void {
     this.detail.set(null);
     this.detailFailed.set(false);
+
+    // the grid of the albums is drawn first
+    this.refreshActiveMonth();
+  }
+
+  /** Scrolls to the first album, or to the first item of the opened album, of the month. */
+  monthSelected(month: PhotoMonth): void {
+    this.scrollToMonth(photoMonthKey(month.year, month.month));
+  }
+
+  /** Finds the month at the top of the window once a frame, however often the window scrolls. */
+  scheduleActiveMonth(): void {
+    if (this.activeMonthFrame !== null) {
+      return;
+    }
+
+    this.activeMonthFrame = requestAnimationFrame(() => {
+      this.activeMonthFrame = null;
+      this.updateActiveMonth();
+    });
+  }
+
+  /** The month the album starts in, by its key, which the timeline finds the albums of a month by. */
+  albumMonthKey(album: Album): string {
+    return photoMonthKeyOf(album.startsOn);
   }
 
   /** Plays the video, stepping through the videos of the album in the order the grid shows them. */
@@ -129,6 +290,267 @@ export class AlbumsComponent implements OnInit {
     return parts.join(', ');
   }
 
+  /** The albums of the group, in the order the albums themselves are listed. */
+  groupAlbums(group: AlbumGroup): Album[] {
+    const ids = new Set(group.albumIds);
+
+    return this.albums().filter((album) => ids.has(album.id));
+  }
+
+  /** The covers on the card of the group: its first albums, up to three. */
+  groupCoverAlbums(group: AlbumGroup): Album[] {
+    return this.groupAlbums(group).slice(0, 3);
+  }
+
+  /** How big the group is, as "9 albums · 1,240 photos". */
+  groupCounts(group: AlbumGroup): string {
+    const albums = this.groupAlbums(group);
+    const photos = albums.reduce((total, album) => total + album.photoCount, 0);
+
+    return `${albums.length} ${albums.length === 1 ? 'album' : 'albums'} · ${photos.toLocaleString()} photos`;
+  }
+
+  /** The ID the section of the group is found by. */
+  groupSectionId(group: AlbumGroup): string {
+    return `album-group-section-${group.id}`;
+  }
+
+  /** Whether the album is in the group. */
+  isInGroup(album: Album, group: AlbumGroup): boolean {
+    return group.albumIds.includes(album.id);
+  }
+
+  /** Shows the section of the group, scrolling to it under the header. */
+  viewGroup(group: AlbumGroup): void {
+    this.closeMenu();
+    this.scope.set('all');
+
+    afterNextRender(
+      () => {
+        const target = this.document.getElementById(this.groupSectionId(group));
+
+        if (target) {
+          const window = this.document.defaultView;
+          const top = target.getBoundingClientRect().top + (window?.scrollY ?? 0) - this.headerBottom();
+
+          window?.scrollTo({top: Math.max(0, top - 12), behavior: 'smooth'});
+        }
+      },
+      {injector: this.injector},
+    );
+  }
+
+  /** Opens the menu of the album or group, or closes it when it already is the open one. */
+  toggleMenu(event: Event, kind: 'album' | 'group', id: string): void {
+    event.stopPropagation();
+    this.openMenu.update((open) => (open?.kind === kind && open.id === id ? null : {kind, id}));
+  }
+
+  /** Whether the menu of the album or group is the open one. */
+  isMenuOpen(kind: 'album' | 'group', id: string): boolean {
+    const open = this.openMenu();
+
+    return open?.kind === kind && open.id === id;
+  }
+
+  /** Closes the menu of the album or group, whichever is open. */
+  closeMenu(): void {
+    this.openMenu.set(null);
+  }
+
+  /** Asks for the name of a new group, adding the album given to it once made. */
+  newGroup(addAlbumId?: string): void {
+    this.closeMenu();
+    this.namingGroup.set({group: null, addAlbumId});
+  }
+
+  /** Asks for the new name of the group. */
+  renameGroup(group: AlbumGroup): void {
+    this.closeMenu();
+    this.namingGroup.set({group});
+  }
+
+  /** Makes or renames the group with the name given, and adds the album it was made for when there is one. */
+  saveGroupName(name: string): void {
+    const naming = this.namingGroup();
+
+    this.namingGroup.set(null);
+
+    if (!naming) {
+      return;
+    }
+
+    if (naming.group) {
+      this.albumGroupsService
+        .renameAlbumGroup(this.userId, naming.group.id, name)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (group) => this.replaceGroup(group),
+          error: (error) => this.toastService.error('Could not rename the album group.', error),
+        });
+    } else {
+      this.albumGroupsService
+        .createAlbumGroup(this.userId, name)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (group) => {
+            this.groups.update((groups) => [...groups, group]);
+
+            if (naming.addAlbumId) {
+              this.setGroupAlbums(group, [...group.albumIds, naming.addAlbumId]);
+            }
+          },
+          error: (error) => this.toastService.error('Could not create the album group.', error),
+        });
+    }
+  }
+
+  /** Asks before deleting the group; its albums stay, in no group. */
+  askDeleteGroup(group: AlbumGroup): void {
+    this.closeMenu();
+    this.deletingGroup.set(group);
+  }
+
+  /** Deletes the group asked about. */
+  deleteGroupConfirmed(): void {
+    const group = this.deletingGroup();
+
+    this.deletingGroup.set(null);
+
+    if (!group) {
+      return;
+    }
+
+    this.albumGroupsService
+      .deleteAlbumGroup(this.userId, group.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.groups.update((groups) => groups.filter((saved) => saved.id !== group.id)),
+        error: (error) => this.toastService.error('Could not delete the album group.', error),
+      });
+  }
+
+  /** Adds the album to the group or takes it out, as it is not in it or is. */
+  toggleAlbumInGroup(album: Album, group: AlbumGroup): void {
+    const albumIds = this.isInGroup(album, group) ? group.albumIds.filter((id) => id !== album.id) : [...group.albumIds, album.id];
+
+    this.setGroupAlbums(group, albumIds);
+  }
+
+  /** Asks which albums go into the group. */
+  pickGroupAlbums(group: AlbumGroup): void {
+    this.closeMenu();
+    this.pickingGroup.set(group);
+  }
+
+  /** Sets the albums of the group to the ones picked. */
+  saveGroupAlbums(albumIds: string[]): void {
+    const group = this.pickingGroup();
+
+    this.pickingGroup.set(null);
+
+    if (group) {
+      this.setGroupAlbums(group, albumIds);
+    }
+  }
+
+  /** Sets the albums of the group, keeping the page's groups as they are saved. */
+  private setGroupAlbums(group: AlbumGroup, albumIds: readonly string[]): void {
+    this.albumGroupsService
+      .setGroupAlbums(this.userId, group.id, albumIds)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (saved) => this.replaceGroup(saved),
+        error: (error) => this.toastService.error('Could not save the albums of the album group.', error),
+      });
+  }
+
+  /** Puts the group saved where the one it replaces was. */
+  private replaceGroup(group: AlbumGroup): void {
+    this.groups.update((groups) => groups.map((saved) => (saved.id === group.id ? group : saved)));
+  }
+
+  private loadGroups(): void {
+    this.albumGroupsService
+      .getUserAlbumGroups(this.userId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (groups) => this.groups.set(groups),
+        error: (error) => this.toastService.error('Could not load the album groups.', error),
+      });
+  }
+
+  /** The months among the dates, in the order they are given, with how many of them each, in UTC as the gallery groups by. */
+  private monthsOf(dates: readonly (Date | string)[]): PhotoMonth[] {
+    const months = new Map<string, PhotoMonth>();
+
+    for (const taken of dates) {
+      const date = new Date(taken);
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth() + 1;
+      const key = photoMonthKey(year, month);
+
+      const existing = months.get(key);
+
+      months.set(key, {...existing, year, month, count: (existing?.count ?? 0) + 1});
+    }
+
+    return [...months.values()];
+  }
+
+  /** The month at the top of the window changes only once the grid of the new albums, or of the album, is drawn. */
+  private refreshActiveMonth(): void {
+    afterNextRender(() => this.updateActiveMonth(), {injector: this.injector});
+  }
+
+  /** Where the sticky header ends, so the month at the top is the first one not hidden under it. */
+  private headerBottom(): number {
+    return this.document.querySelector('.header')?.getBoundingClientRect().bottom ?? 0;
+  }
+
+  /** Scrolls the first album, or the first item of the opened album, of the month to just under the header. */
+  private scrollToMonth(key: string): void {
+    const target = this.host.nativeElement.querySelector<HTMLElement>(`[data-month="${key}"]`);
+    const window = this.document.defaultView;
+
+    if (!target || !window) {
+      return;
+    }
+
+    const top = target.getBoundingClientRect().top + window.scrollY - this.headerBottom();
+
+    // a little gap, so the row does not look cut off by the header
+    window.scrollTo({top: Math.max(0, top - 12)});
+    this.activeMonth.set(key);
+  }
+
+  /** The month of the first album, or item, not hidden under the header, found among them by bisection. */
+  private updateActiveMonth(): void {
+    const targets = this.host.nativeElement.querySelectorAll<HTMLElement>('[data-month]');
+
+    if (targets.length === 0) {
+      this.activeMonth.set(null);
+
+      return;
+    }
+
+    const top = this.headerBottom();
+    let low = 0;
+    let high = targets.length - 1;
+
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+
+      if (targets[middle].getBoundingClientRect().bottom > top) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+
+    this.activeMonth.set(targets[low].dataset['month'] ?? null);
+  }
+
   private loadAlbums(): void {
     this.loading.set(true);
     this.failed.set(false);
@@ -140,6 +562,9 @@ export class AlbumsComponent implements OnInit {
         next: (albums) => {
           this.albums.set(albums);
           this.loading.set(false);
+
+          // the grid of the albums is drawn first
+          this.refreshActiveMonth();
         },
         error: (error) => {
           this.albums.set([]);

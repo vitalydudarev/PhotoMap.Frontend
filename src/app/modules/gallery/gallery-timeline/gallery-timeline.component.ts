@@ -55,6 +55,9 @@ export class GalleryTimelineComponent {
   /** The key of the month of the photos in view, see `photoMonthKey`. */
   readonly active = input<string | null>(null);
 
+  /** What the months count, such as `photo` or `album`, pluralised with an `s` in the labels. */
+  readonly countNoun = input('photo');
+
   /** The user picked a month, or a year, to go to its first month. */
   readonly monthSelect = output<PhotoMonth>();
 
@@ -160,7 +163,9 @@ export class GalleryTimelineComponent {
   }
 
   countLabel(count: number): string {
-    return `${COUNT.format(count)} ${count === 1 ? 'photo' : 'photos'}`;
+    const noun = this.countNoun();
+
+    return `${COUNT.format(count)} ${noun}${count === 1 ? '' : 's'}`;
   }
 
   private reveal(year: number): void {

@@ -1,0 +1,39 @@
+<dialog #dialog class="dialog" [attr.aria-labelledby]="titleId" (close)="closed.emit()">
+  <form class="form" (ngSubmit)="save()">
+    <h2 [id]="titleId" class="title">{{ heading() }}</h2>
+
+    @if (mode() === 'name') {
+      <label class="field">
+        <span>Group name</span>
+        <input
+          type="text"
+          class="input"
+          [ngModel]="name()"
+          (ngModelChange)="name.set($event)"
+          name="groupName"
+          placeholder="Such as Family trips"
+          autocomplete="off"
+        />
+      </label>
+    } @else {
+      <ul class="albums">
+        @for (album of albums(); track album.id) {
+          <li>
+            <label class="album" [class.album--selected]="isSelected(album)">
+              <input type="checkbox" [checked]="isSelected(album)" (change)="toggle(album)" />
+              @if (album.coverThumbnailUrl) {
+                <img [src]="album.coverThumbnailUrl" alt="" width="56" height="42" />
+              }
+              <span class="album-name">{{ album.name }}</span>
+            </label>
+          </li>
+        }
+      </ul>
+    }
+
+    <div class="actions">
+      <button appButton="ghost" type="button" (click)="close()">Cancel</button>
+      <button appButton="filled" type="submit" [disabled]="!canSave">{{ confirmLabel() }}</button>
+    </div>
+  </form>
+</dialog>
