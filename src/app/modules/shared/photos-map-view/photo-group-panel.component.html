@@ -15,10 +15,13 @@
 
       <div class="grid">
         @for (photo of day.photos; track photo.id) {
+          @let selected = isSelected(photo);
           <button
             class="thumb"
             type="button"
             [class.thumb--inaccurate]="hasInaccurateLocation(photo)"
+            [class.thumb--selected]="selected"
+            [attr.aria-current]="selected ? 'true' : null"
             [title]="photoTitle(photo)"
             (click)="open(photo)"
           >

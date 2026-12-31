@@ -144,6 +144,22 @@
   outline-offset: 8px;
 }
 
+/* The photo last opened in the viewer stays selected with a steady ring, on its own marker, on
+   the cluster holding it or on its tile of a spread. */
+.photo-map-selected {
+  z-index: 2;
+  outline: 3px solid var(--app-accent);
+  outline-offset: 3px;
+}
+
+.photo-marker--cluster.photo-map-selected {
+  outline-offset: 6px;
+}
+
+.photo-spread .photo-map-selected {
+  outline-offset: 1px;
+}
+
 @keyframes photo-map-highlight-pulse {
   50% {
     outline-color: color-mix(in srgb, var(--app-accent) 35%, transparent);

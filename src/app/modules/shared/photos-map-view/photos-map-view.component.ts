@@ -1,4 +1,15 @@
-import {ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal} from '@angular/core';
+import {
+  AfterViewChecked,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import {DecimalPipe} from '@angular/common';
 import {Params, Router} from '@angular/router';
 import {MapArea, formatMapArea, mapAreaContains} from 'src/app/core/models/map-area.model';
@@ -36,7 +47,7 @@ const ACCURACY_STORAGE_KEY = 'map-accuracy-areas';
     SegmentedComponent,
   ],
 })
-export class PhotosMapViewComponent {
+export class PhotosMapViewComponent implements AfterViewChecked {
   readonly photos = input<readonly Photo[]>([]);
 
   /** Whether a button opens the gallery on the photos the map shows. */
@@ -93,8 +104,14 @@ export class PhotosMapViewComponent {
   /** The photos of a crowded spot shown all together in a panel, if one is open. */
   readonly group = signal<readonly GeotaggedPhoto[] | undefined>(undefined);
 
+  /** The ID of the photo last shown in the viewer, kept marked on the map after the viewer closes. */
+  readonly selectedPhotoId = signal<string | undefined>(undefined);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly photoViewerService = inject(PhotoViewerService);
   private readonly router = inject(Router);
+  /** The selection the open list was last scrolled to, so it scrolls only when the list opens or the selection changes. */
+  private revealedSelection: string | null = null;
 
   constructor() {
     effect(() => this.writePreference(PROVIDER_STORAGE_KEY, this.provider()));
@@ -105,6 +122,37 @@ export class PhotosMapViewComponent {
       this.geotaggedPhotos();
       this.group.set(undefined);
     });
+
+    // the latest photo shown in the viewer stays selected once the viewer closes
+    effect(() => {
+      const photo = this.photoViewerService.photo();
+
+      if (photo) {
+        this.selectedPhotoId.set(String(photo.id));
+      }
+    });
+  }
+
+  ngAfterViewChecked(): void {
+    if (!this.listOpen()) {
+      this.revealedSelection = null;
+
+      return;
+    }
+
+    const selectedPhotoId = this.selectedPhotoId();
+
+    if (selectedPhotoId === undefined || selectedPhotoId === this.revealedSelection) {
+      return;
+    }
+
+    // the list follows the photo selected on the map, scrolling to it when it is out of view
+    const item = this.host.nativeElement.querySelector<HTMLElement>('.photo-list-item--selected');
+
+    if (item) {
+      item.scrollIntoView?.({block: 'nearest'});
+      this.revealedSelection = selectedPhotoId;
+    }
   }
 
   /**
@@ -124,6 +172,11 @@ export class PhotosMapViewComponent {
     } else {
       this.opened.emit(selection);
     }
+  }
+
+  /** Whether the photo is the one last shown in the viewer, kept selected on the map. */
+  isSelected(photo: Photo): boolean {
+    return this.selectedPhotoId() === String(photo.id);
   }
 
   /** Opens the photo of the list at `index`, as its marker would. */

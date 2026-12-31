@@ -10,6 +10,7 @@ import {
   inaccuratePhotosById,
   isGeotagged,
   markHighlighted,
+  markSelected,
   isSinglePoint,
   selectAround,
   watchInaccurateMarkerHover,
@@ -178,6 +179,45 @@ describe('photo map helpers', () => {
 
     markHighlighted(element, photos, new Set(['7']));
     expect(element.classList.contains('photo-map-highlight')).toBe(false);
+  });
+
+  it('marks the selected photo, the cluster holding it and its tile of a spread', () => {
+    const photos = [photo(1, '2020-01-01', 0, 0), photo(2, '2020-01-02', 0, 0)] as GeotaggedPhoto[];
+    const marker = createPhotoMarkerElement(photos[0]);
+    const cluster = createPhotoMarkerElement(photos[0], 2);
+    const spread = createPhotoSpreadElement(
+      photos,
+      () => undefined,
+      () => undefined,
+    ).element;
+
+    markSelected(marker, [photos[0]], '2');
+    expect(marker.classList.contains('photo-map-selected')).toBe(false);
+
+    markSelected(marker, [photos[0]], '1');
+    expect(marker.classList.contains('photo-map-selected')).toBe(true);
+
+    markSelected(cluster, photos, '2');
+    expect(cluster.classList.contains('photo-map-selected')).toBe(true);
+
+    markSelected(spread, photos, '2');
+    expect([...spread.querySelectorAll('.photo-marker')].map((tile) => tile.classList.contains('photo-map-selected'))).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('marks the last tile of a spread for a selected photo that is hidden behind it', () => {
+    const photos = Array.from({length: 40}, (_, i) => photo(i, new Date(2020, 0, 1, 0, i).toISOString(), 0, 0)) as GeotaggedPhoto[];
+    const spread = createPhotoSpreadElement(
+      photos,
+      () => undefined,
+      () => undefined,
+    ).element;
+
+    markSelected(spread, photos, photos[39].id);
+
+    expect(spread.querySelector('.photo-marker--more')?.classList.contains('photo-map-selected')).toBe(true);
   });
 
   it('spreads a cluster that has the room in full', () => {

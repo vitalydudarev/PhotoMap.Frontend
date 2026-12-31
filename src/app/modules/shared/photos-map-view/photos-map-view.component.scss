@@ -110,6 +110,12 @@
   background: var(--app-surface-hover);
 }
 
+.photo-list-item--selected {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-soft-fg);
+  font-weight: 600;
+}
+
 @media (width <= 720px) {
   .notice {
     white-space: normal;

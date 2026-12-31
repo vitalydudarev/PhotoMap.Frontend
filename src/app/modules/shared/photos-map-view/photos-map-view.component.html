@@ -2,6 +2,7 @@
   <app-google-photo-map
     [photos]="geotaggedPhotos()"
     [highlighted]="group()"
+    [selectedPhotoId]="selectedPhotoId()"
     [showAccuracyAreas]="showAccuracyAreas()"
     [noun]="noun()"
     (photosSelected)="openPhotos($event)"
@@ -13,6 +14,7 @@
   <app-leaflet-photo-map
     [photos]="geotaggedPhotos()"
     [highlighted]="group()"
+    [selectedPhotoId]="selectedPhotoId()"
     [showAccuracyAreas]="showAccuracyAreas()"
     [noun]="noun()"
     (photosSelected)="openPhotos($event)"
@@ -23,7 +25,13 @@
 }
 
 @if (group(); as groupPhotos) {
-  <app-photo-group-panel [photos]="groupPhotos" [noun]="noun()" (photosSelected)="openPhotos($event)" (closed)="group.set(undefined)" />
+  <app-photo-group-panel
+    [photos]="groupPhotos"
+    [noun]="noun()"
+    [selectedPhotoId]="selectedPhotoId()"
+    (photosSelected)="openPhotos($event)"
+    (closed)="group.set(undefined)"
+  />
 }
 
 <div class="controls">
@@ -86,8 +94,17 @@
 
     <ul class="photo-list-items">
       @for (photo of geotaggedPhotos(); track photo.id; let index = $index) {
+        @let selected = isSelected(photo);
         <li>
-          <button class="photo-list-item" type="button" (click)="openPhoto(index)">{{ photoTitle(photo) }}</button>
+          <button
+            class="photo-list-item"
+            type="button"
+            [class.photo-list-item--selected]="selected"
+            [attr.aria-current]="selected ? 'true' : null"
+            (click)="openPhoto(index)"
+          >
+            {{ photoTitle(photo) }}
+          </button>
         </li>
       }
     </ul>

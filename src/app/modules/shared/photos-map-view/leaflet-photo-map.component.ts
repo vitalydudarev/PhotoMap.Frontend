@@ -33,6 +33,7 @@ import {
   inaccuratePhotosById,
   isSinglePoint,
   markHighlighted,
+  markSelected,
   markerSize,
   selectAround,
   watchInaccurateMarkerHover,
@@ -76,6 +77,8 @@ export class LeafletPhotoMapComponent {
   readonly initialArea = input<MapArea | undefined>(undefined);
   /** Photos whose spot stands out on the map, for as long as they are shown together. */
   readonly highlighted = input<readonly GeotaggedPhoto[] | undefined>(undefined);
+  /** The ID of the photo last viewed, whose marker stays marked on the map. */
+  readonly selectedPhotoId = input<string | undefined>(undefined);
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = input(false);
 
@@ -96,6 +99,7 @@ export class LeafletPhotoMapComponent {
   /** The areas of all the photos whose location may be far off, while they are all circled. */
   private readonly accuracyLayer = L.layerGroup();
   private highlightedIds: ReadonlySet<string> = new Set();
+  private selectedId: string | undefined;
   /** The clusters drawn at the deepest zoom, the only ones spread, and the most tiles each has room for there. */
   private readonly spreadTiles = new WeakMap<L.MarkerCluster, number>();
   private layoutPending = false;
@@ -134,6 +138,14 @@ export class LeafletPhotoMapComponent {
       }
     });
 
+    effect(() => {
+      this.selectedId = this.selectedPhotoId();
+
+      if (this.map()) {
+        this.zone.runOutsideAngular(() => this.refreshSelected());
+      }
+    });
+
     inject(DestroyRef).onDestroy(() => this.map()?.remove());
   }
 
@@ -169,6 +181,7 @@ export class LeafletPhotoMapComponent {
         const element = createPhotoMarkerElement(photos[0], count, this.noun(), photos.some(hasInaccurateLocation));
 
         markHighlighted(element, photos, this.highlightedIds);
+        markSelected(element, photos, this.selectedId);
 
         // markercluster asks for the icon only when the cluster comes into view
         return L.divIcon({
@@ -210,9 +223,20 @@ export class LeafletPhotoMapComponent {
     const clusterGroup = this.clusterGroup!;
     const size = markerSize();
 
+    this.selectedId = untracked(this.selectedPhotoId);
+
     const markers = photos.map((photo) => {
       const marker = L.marker([photo.latitude, photo.longitude], {
-        icon: new LazyDivIcon(() => createPhotoMarkerElement(photo), {className: 'photo-marker-host', iconSize: [size, size]}),
+        icon: new LazyDivIcon(
+          () => {
+            const element = createPhotoMarkerElement(photo);
+
+            markSelected(element, [photo], this.selectedId);
+
+            return element;
+          },
+          {className: 'photo-marker-host', iconSize: [size, size]},
+        ),
         keyboard: false,
       });
 
@@ -241,6 +265,16 @@ export class LeafletPhotoMapComponent {
         maxZoom: FIT_MAX_ZOOM,
       });
     }
+  }
+
+  /** Marks the marker, cluster or spread tile of the selected photo, drawing the clusters again to pick it up. */
+  private refreshSelected(): void {
+    const container = this.map()?.getContainer();
+
+    this.clusterGroup?.refreshClusters();
+    container?.querySelectorAll<HTMLElement>('.photo-marker[data-photo-id]').forEach((element) => {
+      element.classList.toggle('photo-map-selected', element.dataset['photoId'] === this.selectedId);
+    });
   }
 
   /** Circles the areas of those of `photos` whose location may be far off, or takes them all off the map for none. */
@@ -350,6 +384,7 @@ export class LeafletPhotoMapComponent {
     );
 
     markHighlighted(spread.element, photos, this.highlightedIds);
+    markSelected(spread.element, photos, this.selectedId);
 
     return L.divIcon({html: spread.element, className: 'photo-marker-host', iconSize: [spread.width, spread.height]});
   }

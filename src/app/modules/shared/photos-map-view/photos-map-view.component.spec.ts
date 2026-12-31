@@ -5,6 +5,7 @@ import {Router, provideRouter} from '@angular/router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MapArea} from 'src/app/core/models/map-area.model';
 import {Photo} from 'src/app/core/models/photo.model';
+import {PhotoViewerService} from 'src/app/core/services/photo-viewer.service';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
 import {IconComponent} from 'src/app/shared/ui/icon/icon.component';
 import {SegmentedComponent} from 'src/app/shared/ui/segmented/segmented.component';
@@ -18,6 +19,7 @@ import {PhotosMapViewComponent} from './photos-map-view.component';
 class MapStubComponent {
   readonly photos = input.required<readonly GeotaggedPhoto[]>();
   readonly highlighted = input<readonly GeotaggedPhoto[] | undefined>(undefined);
+  readonly selectedPhotoId = input<string | undefined>(undefined);
   readonly showAccuracyAreas = input(false);
   readonly noun = input('photo');
   readonly initialArea = input<MapArea | undefined>(undefined);
@@ -44,6 +46,11 @@ describe('PhotosMapViewComponent', () => {
 
   const element = () => fixture.nativeElement as HTMLElement;
   const galleryLink = () => element().querySelector<HTMLButtonElement>('.gallery-link');
+  const listItems = () => [...element().querySelectorAll<HTMLButtonElement>('.photo-list-item')];
+  const openList = () => {
+    element().querySelector<HTMLButtonElement>('.list-switch')!.click();
+    fixture.detectChanges();
+  };
 
   const moveMapTo = (area: MapArea) => {
     const map = fixture.debugElement.query((debug) => debug.componentInstance instanceof MapStubComponent);
@@ -137,5 +144,77 @@ describe('PhotosMapViewComponent', () => {
     moveMapTo(lisbon);
 
     expect(galleryLink()).toBeNull();
+  });
+
+  it('should keep the last photo shown in the viewer selected after it closes', () => {
+    const viewer = TestBed.inject(PhotoViewerService);
+    const shown = [photo('1', 38.72, -9.14), photo('2', 38.75, -9.2)];
+    const map = () =>
+      fixture.debugElement.query((debug) => debug.componentInstance instanceof MapStubComponent).componentInstance as MapStubComponent;
+
+    viewer.open(shown, 0);
+    fixture.detectChanges();
+
+    expect(map().selectedPhotoId()).toBe('1');
+
+    viewer.move(1);
+    fixture.detectChanges();
+
+    expect(map().selectedPhotoId()).toBe('2');
+
+    viewer.close();
+    fixture.detectChanges();
+
+    expect(map().selectedPhotoId()).toBe('2');
+  });
+
+  it('should keep the selected photo marked in the open list as the viewer changes photos', () => {
+    const viewer = TestBed.inject(PhotoViewerService);
+
+    openList();
+    const items = listItems();
+
+    viewer.open([photo('1', 38.72, -9.14), photo('2', 38.75, -9.2)], 0);
+    fixture.detectChanges();
+
+    expect(items.map((item) => item.classList.contains('photo-list-item--selected'))).toEqual([true, false, false]);
+    expect(items[0].getAttribute('aria-current')).toBe('true');
+
+    viewer.move(1);
+    fixture.detectChanges();
+
+    expect(items.map((item) => item.classList.contains('photo-list-item--selected'))).toEqual([false, true, false]);
+    expect(items[1].getAttribute('aria-current')).toBe('true');
+
+    viewer.close();
+    fixture.detectChanges();
+
+    expect(items.map((item) => item.classList.contains('photo-list-item--selected'))).toEqual([false, true, false]);
+  });
+
+  it('should scroll the open list to the selected photo', () => {
+    const scrolled: Element[] = [];
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {configurable: true, writable: true, value: scrollIntoView});
+
+    try {
+      const viewer = TestBed.inject(PhotoViewerService);
+
+      viewer.open([photo('2', 38.75, -9.2)], 0);
+      fixture.detectChanges();
+      openList();
+
+      expect(scrolled).toEqual([listItems()[1]]);
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', descriptor);
+      } else {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    }
   });
 });

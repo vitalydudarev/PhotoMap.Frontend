@@ -53,6 +53,16 @@ describe('PhotoGroupPanelComponent', () => {
     expect(selection?.index).toBe(1);
   });
 
+  it('should mark the photo last shown in the viewer as selected', () => {
+    fixture.componentRef.setInput('selectedPhotoId', '2');
+    fixture.detectChanges();
+
+    const thumb = element().querySelectorAll<HTMLElement>('.thumb')[1];
+
+    expect(thumb.classList.contains('thumb--selected')).toBe(true);
+    expect(thumb.getAttribute('aria-current')).toBe('true');
+  });
+
   it('should close on Escape', () => {
     let closed = false;
     fixture.componentInstance.closed.subscribe(() => (closed = true));

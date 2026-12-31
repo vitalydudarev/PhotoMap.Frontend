@@ -39,6 +39,7 @@ import {
   inaccuratePhotosById,
   isSinglePoint,
   markHighlighted,
+  markSelected,
   selectAround,
   watchInaccurateMarkerHover,
 } from './photo-map.model';
@@ -122,6 +123,8 @@ export class GooglePhotoMapComponent {
   readonly initialArea = input<MapArea | undefined>(undefined);
   /** Photos whose spot stands out on the map, for as long as they are shown together. */
   readonly highlighted = input<readonly GeotaggedPhoto[] | undefined>(undefined);
+  /** The ID of the photo last viewed, whose marker stays marked on the map. */
+  readonly selectedPhotoId = input<string | undefined>(undefined);
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = input(false);
 
@@ -136,8 +139,11 @@ export class GooglePhotoMapComponent {
   private readonly photoByMarker = new WeakMap<Marker, GeotaggedPhoto>();
   private clusterer?: MarkerClusterer;
   private highlightedIds: ReadonlySet<string> = new Set();
+  private selectedId: string | undefined;
   /** The markers the clusterer has drawn for clusters, with their photos, to mark when the highlight changes. */
   private readonly clusterMarkers = new Map<HTMLElement, readonly GeotaggedPhoto[]>();
+  /** The markers of single photos, with their photos, to mark when the selection changes, even while clustered. */
+  private readonly photoMarkers = new Map<HTMLElement, GeotaggedPhoto>();
   /** The most tiles each cluster at the deepest zoom has room for. */
   private spreadTiles = new WeakMap<Cluster, number>();
   /** The area the hovered photo may have been taken in, when its location may be far off; one circle, moved from photo to photo. */
@@ -178,6 +184,23 @@ export class GooglePhotoMapComponent {
       this.clusterMarkers.forEach((photos, element) => {
         if (element.isConnected) {
           markHighlighted(element, photos, this.highlightedIds);
+        } else {
+          this.clusterMarkers.delete(element);
+        }
+      });
+    });
+
+    effect(() => {
+      this.selectedId = this.selectedPhotoId();
+
+      if (!this.ready()) {
+        return;
+      }
+
+      this.photoMarkers.forEach((photo, element) => markSelected(element, [photo], this.selectedId));
+      this.clusterMarkers.forEach((photos, element) => {
+        if (element.isConnected) {
+          markSelected(element, photos, this.selectedId);
         } else {
           this.clusterMarkers.delete(element);
         }
@@ -240,6 +263,7 @@ export class GooglePhotoMapComponent {
               : createPhotoMarkerElement(photos[0], cluster.count, this.noun(), photos.some(hasInaccurateLocation));
 
           markHighlighted(content, photos, this.highlightedIds);
+          markSelected(content, photos, this.selectedId);
           this.clusterMarkers.set(content, photos);
 
           return new lib.AdvancedMarkerElement({position: cluster.position, content, zIndex: 1000 + cluster.count});
@@ -258,10 +282,17 @@ export class GooglePhotoMapComponent {
   }
 
   private showPhotos(map: google.maps.Map, lib: GoogleMaps, photos: readonly GeotaggedPhoto[]): void {
+    this.selectedId = untracked(this.selectedPhotoId);
+    this.photoMarkers.clear();
+
     const markers = photos.map((photo) => {
+      const content = createPhotoMarkerElement(photo);
+
+      markSelected(content, [photo], this.selectedId);
+      this.photoMarkers.set(content, photo);
       const marker = new lib.AdvancedMarkerElement({
         position: {lat: photo.latitude, lng: photo.longitude},
-        content: createPhotoMarkerElement(photo),
+        content,
         gmpClickable: true,
       });
 

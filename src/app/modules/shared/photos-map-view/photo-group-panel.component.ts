@@ -30,6 +30,9 @@ export class PhotoGroupPanelComponent {
   /** What the panel names the items: photos, or videos. */
   readonly noun = input<MapNoun>('photo');
 
+  /** The ID of the photo last viewed, whose thumbnail stays marked in the panel. */
+  readonly selectedPhotoId = input<string | undefined>(undefined);
+
   readonly days = computed(() => groupByDay(this.photos()));
 
   readonly hasInaccurateLocation = hasInaccurateLocation;
@@ -40,6 +43,10 @@ export class PhotoGroupPanelComponent {
 
     // so Escape works straight away and a keyboard user lands in the panel
     afterNextRender(() => host.nativeElement.focus());
+  }
+
+  isSelected(photo: GeotaggedPhoto): boolean {
+    return this.selectedPhotoId() === String(photo.id);
   }
 
   open(photo: GeotaggedPhoto): void {

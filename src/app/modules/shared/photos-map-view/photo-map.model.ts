@@ -304,6 +304,37 @@ export function markHighlighted(element: HTMLElement, photos: readonly Geotagged
 }
 
 /**
+ * Marks the marker of the last viewed photo, or the marker of the cluster holding it, and the tile of a spread showing
+ * it; one hidden behind the last tile of a spread is marked on that last tile instead.
+ */
+export function markSelected(element: HTMLElement, photos: readonly GeotaggedPhoto[], selectedPhotoId: string | undefined): void {
+  if (element.classList.contains('photo-spread')) {
+    let shown = false;
+
+    for (const tile of element.querySelectorAll<HTMLElement>('.photo-marker[data-photo-id]')) {
+      const selected = selectedPhotoId !== undefined && tile.dataset['photoId'] === selectedPhotoId;
+
+      tile.classList.toggle('photo-map-selected', selected);
+      shown ||= selected;
+    }
+
+    const more = element.querySelector<HTMLElement>('.photo-marker--more');
+
+    more?.classList.toggle(
+      'photo-map-selected',
+      selectedPhotoId !== undefined && !shown && photos.some((photo) => String(photo.id) === selectedPhotoId),
+    );
+
+    return;
+  }
+
+  element.classList.toggle(
+    'photo-map-selected',
+    selectedPhotoId !== undefined && photos.some((photo) => String(photo.id) === selectedPhotoId),
+  );
+}
+
+/**
  * The marker drawn for a photo or, with `count`, for a cluster of photos: the photo's thumbnail in a frame, with the
  * number of photos on a badge. A photo whose location may be far off is framed in red, with an exclamation mark on a
  * badge; a cluster holding any such photo is framed in yellow, `hasInaccurate` telling whether it does. The thumbnail
@@ -343,13 +374,13 @@ export function createPhotoMarkerElement(
     }
   } else {
     marker.title = photoTitle(photo);
+    marker.dataset['photoId'] = String(photo.id);
 
     if (hasInaccurateLocation(photo)) {
       const warning = document.createElement('span');
       warning.className = 'photo-marker__warning';
       warning.textContent = '!';
       marker.classList.add('photo-marker--inaccurate');
-      marker.dataset['photoId'] = photo.id;
       marker.appendChild(warning);
     }
   }
