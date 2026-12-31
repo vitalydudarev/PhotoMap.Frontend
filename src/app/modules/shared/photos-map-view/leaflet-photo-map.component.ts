@@ -166,7 +166,7 @@ export class LeafletPhotoMapComponent {
         const count = cluster.getChildCount();
         const size = markerSize(count);
         const photos = cluster.getAllChildMarkers().map((marker) => this.photoOf(marker));
-        const element = createPhotoMarkerElement(photos[0], count, this.noun());
+        const element = createPhotoMarkerElement(photos[0], count, this.noun(), photos.some(hasInaccurateLocation));
 
         markHighlighted(element, photos, this.highlightedIds);
 

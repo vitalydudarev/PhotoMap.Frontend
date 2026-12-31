@@ -40,16 +40,20 @@ describe('photo map helpers', () => {
     expect(hasInaccurateLocation(photo(3, '2020-01-01', 53.9, 27.5))).toBe(false);
   });
 
-  it('marks the marker of a photo whose location may be far off, but not that of a cluster', () => {
+  it('frames a photo whose location may be far off in red, and a cluster holding one in yellow', () => {
     const inaccurate = {...photo(1, '2020-01-01', 53.9, 27.5), horizontalPositioningError: 65.4};
+    const accurate = photo(2, '2020-01-01', 53.9, 27.5);
 
     const marker = createPhotoMarkerElement(inaccurate);
 
     expect(marker.classList).toContain('photo-marker--inaccurate');
     expect(marker.querySelector('.photo-marker__warning')).not.toBeNull();
     expect(marker.title).toBe('1.jpg\nThe location may be off by up to 65 m');
+    expect(createPhotoMarkerElement(inaccurate, 3).classList).toContain('photo-marker--inaccurate-cluster');
     expect(createPhotoMarkerElement(inaccurate, 3).classList).not.toContain('photo-marker--inaccurate');
-    expect(createPhotoMarkerElement(photo(2, '2020-01-01', 53.9, 27.5)).classList).not.toContain('photo-marker--inaccurate');
+    expect(createPhotoMarkerElement(accurate, 3, 'photo', true).classList).toContain('photo-marker--inaccurate-cluster');
+    expect(createPhotoMarkerElement(accurate).classList).not.toContain('photo-marker--inaccurate');
+    expect(createPhotoMarkerElement(accurate, 3).classList).not.toContain('photo-marker--inaccurate-cluster');
   });
 
   it('names the items of a cluster in its title, photos unless asked otherwise', () => {

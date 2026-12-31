@@ -235,7 +235,9 @@ export class GooglePhotoMapComponent {
           const tiles = this.isDeepest(map) ? (this.spreadTiles.get(cluster) ?? 1) : 1;
           // a cluster without room to spread is drawn as at the other zooms
           const content =
-            tiles > 1 ? this.createSpread(map, photos, tiles) : createPhotoMarkerElement(photos[0], cluster.count, this.noun());
+            tiles > 1
+              ? this.createSpread(map, photos, tiles)
+              : createPhotoMarkerElement(photos[0], cluster.count, this.noun(), photos.some(hasInaccurateLocation));
 
           markHighlighted(content, photos, this.highlightedIds);
           this.clusterMarkers.set(content, photos);

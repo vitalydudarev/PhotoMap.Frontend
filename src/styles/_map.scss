@@ -32,13 +32,20 @@
   background: #d3d8de center / cover no-repeat;
 }
 
-/* A cluster reads as a small stack of prints. */
+/* A cluster reads as a small stack of prints. Holding any photo whose location may be far off, it is framed in
+   yellow like a single such photo is in red. */
 .photo-marker--cluster {
+  --photo-marker-frame: #ffffff;
+  background: var(--photo-marker-frame);
   box-shadow:
-    3px 3px 0 -1px #ffffff,
+    3px 3px 0 -1px var(--photo-marker-frame),
     3px 3px 3px -1px rgb(16 24 40 / 35%),
-    6px 6px 0 -2px #ffffff,
+    6px 6px 0 -2px var(--photo-marker-frame),
     6px 6px 4px -2px rgb(16 24 40 / 35%);
+}
+
+.photo-marker--inaccurate-cluster {
+  --photo-marker-frame: var(--app-warning-bright);
 }
 
 .photo-marker__count {

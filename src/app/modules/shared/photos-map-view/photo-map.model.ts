@@ -311,10 +311,16 @@ export function markHighlighted(element: HTMLElement, photos: readonly Geotagged
 /**
  * The marker drawn for a photo or, with `count`, for a cluster of photos: the photo's thumbnail in a frame, with the
  * number of photos on a badge. A photo whose location may be far off is framed in red, with an exclamation mark on a
- * badge. The thumbnail is a background image, so it is only downloaded once the marker is
- * actually on the screen. Styled by `src/styles/_map.scss`, as map libraries render markers outside the component.
+ * badge; a cluster holding any such photo is framed in yellow, `hasInaccurate` telling whether it does. The thumbnail
+ * is a background image, so it is only downloaded once the marker is actually on the screen. Styled by
+ * `src/styles/_map.scss`, as map libraries render markers outside the component.
  */
-export function createPhotoMarkerElement(photo: Photo, count = 1, noun: MapNoun = 'photo'): HTMLElement {
+export function createPhotoMarkerElement(
+  photo: Photo,
+  count = 1,
+  noun: MapNoun = 'photo',
+  hasInaccurate = hasInaccurateLocation(photo),
+): HTMLElement {
   const marker = document.createElement('div');
   const size = markerSize(count);
 
@@ -336,6 +342,10 @@ export function createPhotoMarkerElement(photo: Photo, count = 1, noun: MapNoun 
     badge.textContent = count >= 10000 ? `${Math.floor(count / 1000)}k` : String(count);
     marker.appendChild(badge);
     marker.title = `${count} ${noun}s`;
+
+    if (hasInaccurate) {
+      marker.classList.add('photo-marker--inaccurate-cluster');
+    }
   } else {
     marker.title = photoTitle(photo);
 
