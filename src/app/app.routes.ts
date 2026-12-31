@@ -19,6 +19,9 @@ export const routes: Routes = [
   {path: 'videos', redirectTo: 'gallery'},
   {path: 'map', component: MapComponent, title: 'Map · Photo Map'},
   {path: 'albums', component: AlbumsComponent, title: 'Albums · Photo Map'},
+  // the albums page, narrowed to one album group, see `AlbumsComponent`
+  {path: 'album-groups/:groupId', component: AlbumsComponent, title: 'Album group · Photo Map'},
+  {path: 'album-groups', redirectTo: 'albums'},
   {
     path: 'data-sources',
     component: DataSourcesComponent,

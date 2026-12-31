@@ -2,8 +2,8 @@ import {Photo} from 'src/app/core/models/photo.model';
 
 export type MapProvider = 'osm' | 'google';
 
-/** What the map shows, as its texts name them: photos, or the videos of the Videos page. */
-export type MapNoun = 'photo' | 'video';
+/** What the map shows, as its texts name them: photos, the videos of the Videos page, or items when both. */
+export type MapNoun = 'photo' | 'video' | 'item';
 
 export interface GeotaggedPhoto extends Photo {
   latitude: number;

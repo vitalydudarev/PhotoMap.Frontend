@@ -8,16 +8,22 @@ import {
   OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {ActivatedRoute, Router} from '@angular/router';
+import {catchError, forkJoin, of} from 'rxjs';
+import {VIDEO_ID_PREFIX, videoAdapter} from 'src/app/core/helpers/video-adapter.helper';
 import {Album, AlbumDetail, AlbumGroup} from 'src/app/core/models/album.model';
 import {PhotoMonth, photoMonthKey, photoMonthKeyOf} from 'src/app/core/models/photo-month.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {Video} from 'src/app/core/models/video.model';
 import {AlbumGroupsService} from 'src/app/core/services/album-groups.service';
 import {AlbumsService} from 'src/app/core/services/albums.service';
+import {PhotoViewerService} from 'src/app/core/services/photo-viewer.service';
 import {ToastService} from 'src/app/core/services/toast.service';
 import {ButtonDirective} from 'src/app/shared/ui/button/button.directive';
 import {ConfirmDialogComponent} from 'src/app/shared/ui/confirm/confirm-dialog.component';
@@ -27,11 +33,22 @@ import {SpinnerComponent} from 'src/app/shared/ui/spinner/spinner.component';
 
 import {AlbumGroupDialogComponent} from './album-group-dialog/album-group-dialog.component';
 import {GalleryTimelineComponent} from '../gallery/gallery-timeline/gallery-timeline.component';
+import {PhotoSelection} from '../shared/photos-map-view/photo-map.model';
+import {PhotosMapViewComponent} from '../shared/photos-map-view/photos-map-view.component';
 import {PhotosThumbViewComponent} from '../shared/photos-thumb-view/photos-thumb-view.component';
 import {VideoPlayerComponent} from '../videos/video-player/video-player.component';
 
 /** Which albums the page shows: all of them, only the grouped ones, or only the ones in no group. */
 export type AlbumScope = 'all' | 'grouped' | 'ungrouped';
+
+/** How the photos of the opened album or of an album group are shown: as a grid of thumbnails, or on a map. */
+export type AlbumViewMode = 'grid' | 'map';
+
+/** The photos and videos of one album of the group on its page, under the name of the album. */
+export interface GroupPhotoSection {
+  album: Album;
+  items: Photo[];
+}
 
 /** A section of the page: the albums of one group, or the albums in no group when the `group` is null. */
 export interface AlbumSection {
@@ -39,25 +56,6 @@ export interface AlbumSection {
   title: string;
   group: AlbumGroup | null;
   albums: readonly Album[];
-}
-
-/** The videos stand in for a photo in the grid, by an ID made of this and their own, so the two never collide. */
-const VIDEO_ID_PREFIX = 'video:';
-
-/** The photo a video stands in for in the grid, by its preview, see `VIDEO_ID_PREFIX`. */
-function videoAdapter(video: Video): Photo {
-  return {
-    id: `${VIDEO_ID_PREFIX}${video.id}`,
-    photoUrl: video.videoUrl,
-    thumbnailSmallUrl: video.previewUrl,
-    thumbnailLargeUrl: video.previewUrl,
-    dateTimeTaken: video.dateTimeTaken,
-    fileName: video.fileName,
-    latitude: video.latitude,
-    longitude: video.longitude,
-    tags: video.tags,
-    path: video.folderPath ? `${video.folderPath}/${video.fileName}` : undefined,
-  };
 }
 
 /**
@@ -76,6 +74,7 @@ function videoAdapter(video: Video): Photo {
     GalleryTimelineComponent,
     IconComponent,
     NgTemplateOutlet,
+    PhotosMapViewComponent,
     PhotosThumbViewComponent,
     SegmentedComponent,
     SpinnerComponent,
@@ -93,6 +92,77 @@ export class AlbumsComponent implements OnInit {
 
   /** The album groups of the user, and the albums in each. */
   readonly groups = signal<readonly AlbumGroup[]>([]);
+  readonly groupsLoaded = signal(false);
+
+  /** The ID of the album group whose page is shown, from the address; null on the albums page itself. */
+  readonly groupPageId = signal<string | null>(null);
+
+  /** The group of the page shown, when the address names one that is among the user's groups. */
+  readonly activeGroup = computed<AlbumGroup | null>(() => {
+    const groupId = this.groupPageId();
+
+    return groupId === null ? null : (this.groups().find((group) => String(group.id) === groupId) ?? null);
+  });
+
+  /** The opened albums of the group on its page, for the photos of the group shown under its albums. */
+  readonly groupDetails = signal<readonly AlbumDetail[]>([]);
+  readonly groupPhotosLoading = signal(false);
+
+  /**
+   * The photos and videos of the group, by album: the albums in the order they are listed, each with its items by
+   * their dates, for the name of the album to head its photos.
+   */
+  readonly groupPhotoSections = computed<GroupPhotoSection[]>(() => {
+    const group = this.activeGroup();
+
+    if (!group) {
+      return [];
+    }
+
+    const detailsById = new Map(this.groupDetails().map((detail) => [detail.id, detail]));
+
+    return this.groupAlbums(group).flatMap((album) => {
+      const detail = detailsById.get(album.id);
+
+      if (!detail) {
+        return [];
+      }
+
+      const items = [...detail.photos, ...detail.videos.map(videoAdapter)].sort(
+        (a, b) => new Date(a.dateTimeTaken).getTime() - new Date(b.dateTimeTaken).getTime(),
+      );
+
+      return items.length > 0 ? [{album, items}] : [];
+    });
+  });
+
+  readonly groupVideosByAdapterId = computed(
+    (): ReadonlyMap<string, Video> =>
+      new Map(this.groupDetails().flatMap((detail) => detail.videos.map((video) => [`${VIDEO_ID_PREFIX}${video.id}`, video] as const))),
+  );
+
+  /** The photos and videos of every album of the group on its page, by their dates, for the map. */
+  readonly groupMapItems = computed<Photo[]>(() =>
+    this.groupDetails()
+      .flatMap((detail) => [...detail.photos, ...detail.videos.map(videoAdapter)])
+      .sort((a, b) => new Date(a.dateTimeTaken).getTime() - new Date(b.dateTimeTaken).getTime()),
+  );
+
+  /** What the map of the opened album names its items: photos, or items when the album has videos too. */
+  readonly albumMapNoun = computed<'photo' | 'item'>(() => ((this.detail()?.videos.length ?? 0) > 0 ? 'item' : 'photo'));
+
+  /** What the map of the group names its items: photos, or items when any of its albums has videos. */
+  readonly groupMapNoun = computed<'photo' | 'item'>(() =>
+    this.groupDetails().some((detail) => detail.videos.length > 0) ? 'item' : 'photo',
+  );
+
+  /** Whether the photos of the opened album or of the group on its page are shown as a grid or on a map. */
+  readonly viewMode = signal<AlbumViewMode>('grid');
+
+  readonly viewModes: readonly SegmentedOption<AlbumViewMode>[] = [
+    {value: 'grid', label: 'Grid', icon: 'grid'},
+    {value: 'map', label: 'Map', icon: 'map'},
+  ];
 
   /** Which albums are shown: all, the grouped ones, or the ones in no group. */
   readonly scope = signal<AlbumScope>('all');
@@ -136,12 +206,8 @@ export class AlbumsComponent implements OnInit {
     return [...groupSections, ...(ungrouped.albums.length > 0 ? [ungrouped] : [])];
   });
 
-  /** How many of the albums are in a group. */
-  readonly groupedAlbumCount = computed(() => {
-    const ids = new Set(this.groups().flatMap((group) => group.albumIds));
-
-    return this.albums().filter((album) => ids.has(album.id)).length;
-  });
+  /** The height of the toolbar, so the timeline and the month at the top are measured from under it, as in the gallery. */
+  readonly toolbarHeight = signal(0);
 
   /** The menu open on an album or a group card, by what it is and its ID; none when all are closed. */
   readonly openMenu = signal<{kind: 'album' | 'group'; id: string} | null>(null);
@@ -192,16 +258,74 @@ export class AlbumsComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly albumsService = inject(AlbumsService);
   private readonly albumGroupsService = inject(AlbumGroupsService);
+  private readonly photoViewerService = inject(PhotoViewerService);
   private readonly toastService = inject(ToastService);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
 
   private userId = 1;
   private activeMonthFrame: number | null = null;
+  private toolbarObserver: ResizeObserver | null = null;
+  /** Where the albums list was scrolled to when an album was opened, to go back there on closing it. */
+  private listScrollY = 0;
+  /** The group and albums whose photos were asked for, so they are not asked again on every change. */
+  private loadedGroupPhotosKey = '';
 
   constructor() {
+    // the toolbar of the list and of the opened album are different elements, so it is measured again whenever
+    // the page switches between them, as in the gallery
+    effect(() => {
+      this.detail();
+
+      afterNextRender(
+        () => {
+          const toolbar = this.toolbar()?.nativeElement;
+
+          if (!toolbar) {
+            return;
+          }
+
+          this.toolbarHeight.set(toolbar.offsetHeight);
+          this.toolbarObserver?.disconnect();
+
+          if (typeof ResizeObserver !== 'undefined') {
+            this.toolbarObserver = new ResizeObserver(() => this.toolbarHeight.set(toolbar.offsetHeight));
+            this.toolbarObserver.observe(toolbar);
+          }
+        },
+        {injector: this.injector},
+      );
+    });
+
+    // the photos of the group on its page, asked for once the albums and groups they are in are loaded, and
+    // again when the albums in the group change
+    effect(() => {
+      const group = this.activeGroup();
+      const albums = this.albums();
+
+      if (!group || this.loading()) {
+        return;
+      }
+
+      const inGroup = albums.filter((album) => group.albumIds.includes(album.id));
+      const key = `${group.id}:${inGroup.map((album) => album.id).join(',')}`;
+
+      if (key === this.loadedGroupPhotosKey) {
+        return;
+      }
+
+      this.loadedGroupPhotosKey = key;
+      this.loadGroupPhotos(inGroup);
+    });
+
     this.destroyRef.onDestroy(() => {
+      this.toolbarObserver?.disconnect();
+
       if (this.activeMonthFrame !== null) {
         cancelAnimationFrame(this.activeMonthFrame);
       }
@@ -209,6 +333,17 @@ export class AlbumsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const groupId = params.get('groupId');
+
+      if (groupId !== this.groupPageId()) {
+        this.groupPageId.set(groupId);
+        this.loadedGroupPhotosKey = '';
+        this.groupDetails.set([]);
+        this.viewMode.set('grid');
+      }
+    });
+
     this.loadAlbums();
     this.loadGroups();
   }
@@ -220,7 +355,13 @@ export class AlbumsComponent implements OnInit {
 
   /** Opens the album, with its photos and videos in the grid. */
   open(album: Album): void {
+    // the list's place, put back when the album is closed; opening an album already opened keeps it
+    if (this.detail() === null) {
+      this.listScrollY = this.document.defaultView?.scrollY ?? 0;
+    }
+
     this.detailFailed.set(false);
+    this.viewMode.set('grid');
 
     this.albumsService
       .getUserAlbum(this.userId, album.id)
@@ -229,8 +370,14 @@ export class AlbumsComponent implements OnInit {
         next: (detail) => {
           this.detail.set(detail);
 
-          // the grid of the album is drawn first
-          this.refreshActiveMonth();
+          // the album opens at the top, whatever the scroll of the list it was opened from
+          afterNextRender(
+            () => {
+              this.document.defaultView?.scrollTo(0, 0);
+              this.updateActiveMonth();
+            },
+            {injector: this.injector},
+          );
         },
         error: (error) => {
           this.detailFailed.set(true);
@@ -239,13 +386,22 @@ export class AlbumsComponent implements OnInit {
       });
   }
 
-  /** Goes back to the albums themselves. */
+  /** Goes back to the albums themselves, at the place in the list the album was opened from. */
   close(): void {
     this.detail.set(null);
     this.detailFailed.set(false);
+    this.viewMode.set('grid');
 
-    // the grid of the albums is drawn first
-    this.refreshActiveMonth();
+    const scrollY = this.listScrollY;
+
+    // the albums are drawn first, then the list goes back to where it was left
+    afterNextRender(
+      () => {
+        this.document.defaultView?.scrollTo(0, scrollY);
+        this.updateActiveMonth();
+      },
+      {injector: this.injector},
+    );
   }
 
   /** Scrolls to the first album, or to the first item of the opened album, of the month. */
@@ -272,11 +428,30 @@ export class AlbumsComponent implements OnInit {
 
   /** Plays the video, stepping through the videos of the album in the order the grid shows them. */
   playVideo(video: Video): void {
-    const playlist = this.items()
-      .map((photo) => this.videosByAdapterId().get(photo.id))
-      .filter((shown): shown is Video => shown !== undefined);
+    this.play(video, this.items(), this.videosByAdapterId(), this.detail()?.videos ?? []);
+  }
 
-    this.playlistVideos.set(playlist.length > 0 ? playlist : (this.detail()?.videos ?? []));
+  /** Plays the video, stepping through the videos of its album in the order their grid shows them. */
+  playGroupVideo(video: Video, items: readonly Photo[]): void {
+    const videosById = this.groupVideosByAdapterId();
+
+    this.play(
+      video,
+      items,
+      videosById,
+      items.flatMap((item) => {
+        const shown = videosById.get(item.id);
+
+        return shown ? [shown] : [];
+      }),
+    );
+  }
+
+  /** Plays the video in the playlist of the items shown in its grid, in order. */
+  private play(video: Video, items: readonly Photo[], videosById: ReadonlyMap<string, Video>, fallback: readonly Video[]): void {
+    const playlist = items.map((photo) => videosById.get(photo.id)).filter((shown): shown is Video => shown !== undefined);
+
+    this.playlistVideos.set(playlist.length > 0 ? playlist : fallback);
     this.playingIndex.set(this.playlistVideos().indexOf(video));
   }
 
@@ -320,24 +495,69 @@ export class AlbumsComponent implements OnInit {
     return group.albumIds.includes(album.id);
   }
 
-  /** Shows the section of the group, scrolling to it under the header. */
+  /** Goes to the page of the group, with its albums and their photos. */
   viewGroup(group: AlbumGroup): void {
     this.closeMenu();
-    this.scope.set('all');
+    void this.router.navigate(['/album-groups', group.id]);
+  }
 
-    afterNextRender(
-      () => {
-        const target = this.document.getElementById(this.groupSectionId(group));
+  /** Goes back to the albums themselves. */
+  backToAlbums(): void {
+    void this.router.navigate(['/albums']);
+  }
 
-        if (target) {
-          const window = this.document.defaultView;
-          const top = target.getBoundingClientRect().top + (window?.scrollY ?? 0) - this.headerBottom();
+  /** A click on the map of the opened album: a video plays, and a photo opens in the viewer with its spot's photos. */
+  onAlbumMapOpened(selection: PhotoSelection): void {
+    this.openOnMap(selection, this.videosByAdapterId());
+  }
 
-          window?.scrollTo({top: Math.max(0, top - 12), behavior: 'smooth'});
-        }
-      },
-      {injector: this.injector},
+  /** A click on the map of the group: a video plays, and a photo opens in the viewer with its spot's photos. */
+  onGroupMapOpened(selection: PhotoSelection): void {
+    this.openOnMap(selection, this.groupVideosByAdapterId());
+  }
+
+  /** Plays the video clicked on the map, stepping through the videos of its spot, or opens the photo clicked. */
+  private openOnMap(selection: PhotoSelection, videosByAdapterId: ReadonlyMap<string, Video>): void {
+    const clicked = selection.photos[selection.index];
+    const video = clicked ? videosByAdapterId.get(clicked.id) : undefined;
+
+    if (video) {
+      const playlist = selection.photos
+        .map((photo) => videosByAdapterId.get(photo.id))
+        .filter((shown): shown is Video => shown !== undefined);
+
+      this.playlistVideos.set(playlist.length > 0 ? playlist : [video]);
+      this.playingIndex.set(this.playlistVideos().indexOf(video));
+
+      return;
+    }
+
+    const photos = selection.photos.filter((photo) => !videosByAdapterId.has(photo.id));
+
+    this.photoViewerService.open(
+      photos,
+      photos.findIndex((photo) => photo.id === clicked?.id),
     );
+  }
+
+  /** Asks for every album in the group with its photos and videos, for the photos of the group. */
+  private loadGroupPhotos(albums: readonly Album[]): void {
+    if (albums.length === 0) {
+      this.groupDetails.set([]);
+      this.groupPhotosLoading.set(false);
+
+      return;
+    }
+
+    this.groupPhotosLoading.set(true);
+    forkJoin(
+      albums.map((album) => this.albumsService.getUserAlbum(this.userId, album.id).pipe(catchError(() => of<AlbumDetail | null>(null)))),
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((details) => {
+        this.groupDetails.set(details.filter((detail): detail is AlbumDetail => detail !== null));
+        this.groupPhotosLoading.set(false);
+      });
   }
 
   /** Opens the menu of the album or group, or closes it when it already is the open one. */
@@ -425,7 +645,13 @@ export class AlbumsComponent implements OnInit {
       .deleteAlbumGroup(this.userId, group.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.groups.update((groups) => groups.filter((saved) => saved.id !== group.id)),
+        next: () => {
+          this.groups.update((groups) => groups.filter((saved) => saved.id !== group.id));
+
+          if (String(group.id) === this.groupPageId()) {
+            this.backToAlbums();
+          }
+        },
         error: (error) => this.toastService.error('Could not delete the album group.', error),
       });
   }
@@ -475,8 +701,14 @@ export class AlbumsComponent implements OnInit {
       .getUserAlbumGroups(this.userId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (groups) => this.groups.set(groups),
-        error: (error) => this.toastService.error('Could not load the album groups.', error),
+        next: (groups) => {
+          this.groups.set(groups);
+          this.groupsLoaded.set(true);
+        },
+        error: (error) => {
+          this.groupsLoaded.set(true);
+          this.toastService.error('Could not load the album groups.', error);
+        },
       });
   }
 
@@ -503,9 +735,11 @@ export class AlbumsComponent implements OnInit {
     afterNextRender(() => this.updateActiveMonth(), {injector: this.injector});
   }
 
-  /** Where the sticky header ends, so the month at the top is the first one not hidden under it. */
+  /** Where the sticky header and toolbar end, so the month at the top is the first one not hidden under them. */
   private headerBottom(): number {
-    return this.document.querySelector('.header')?.getBoundingClientRect().bottom ?? 0;
+    const header = this.document.querySelector('.header')?.getBoundingClientRect().bottom ?? 0;
+
+    return header + this.toolbarHeight();
   }
 
   /** Scrolls the first album, or the first item of the opened album, of the month to just under the header. */

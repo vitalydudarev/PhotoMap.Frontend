@@ -1,6 +1,6 @@
 .dialog {
   width: min(480px, calc(100vw - 2 * var(--app-space-4) - var(--app-safe-left) - var(--app-safe-right)));
-  max-height: calc(100vh - 2 * var(--app-space-6));
+  max-height: calc(100dvh - 2 * var(--app-space-6));
   padding: var(--app-space-5);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-lg);
@@ -10,7 +10,8 @@
 }
 
 .dialog[open] {
-  display: block;
+  display: flex;
+  flex-direction: column;
 }
 
 .dialog::backdrop {
@@ -19,11 +20,15 @@
 
 .form {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--app-space-3);
+  /* Under the dialog max-height, so the list scrolls inside it instead of pushing past it. */
+  min-height: 0;
 }
 
 .title {
+  flex: none;
   margin: 0;
   font-size: var(--app-text-lg);
   font-weight: 600;
@@ -48,13 +53,20 @@
 
 .albums {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--app-space-1);
+  /* Below the title and actions that stay put, down to nothing if the window is short. */
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
+}
+
+.albums li {
+  flex: none;
 }
 
 .album {
@@ -94,6 +106,7 @@
 
 .actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--app-space-2);

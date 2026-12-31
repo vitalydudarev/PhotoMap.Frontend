@@ -29,6 +29,7 @@ describe('routed components', () => {
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         data: of(route.data ?? {}),
+        paramMap: of(convertToParamMap({})),
         queryParams: of({}),
         fragment: of(null),
         snapshot: {data: route.data ?? {}, queryParamMap: convertToParamMap({}), fragment: null},

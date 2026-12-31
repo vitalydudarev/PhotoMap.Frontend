@@ -1,10 +1,12 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {Observable, of} from 'rxjs';
 import {Album, AlbumDetail, AlbumGroup} from 'src/app/core/models/album.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {Video} from 'src/app/core/models/video.model';
 import {AlbumGroupsService} from 'src/app/core/services/album-groups.service';
 import {AlbumsService} from 'src/app/core/services/albums.service';
+import {PhotoViewerService} from 'src/app/core/services/photo-viewer.service';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AlbumsComponent} from './albums.component';
@@ -76,6 +78,9 @@ describe('AlbumsComponent', () => {
       providers: [
         {provide: AlbumsService, useValue: service},
         {provide: AlbumGroupsService, useValue: groupsService},
+        {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({}))}},
+        {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: PhotoViewerService, useValue: {open: vi.fn()}},
       ],
     }).compileComponents();
 
