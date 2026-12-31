@@ -29,12 +29,15 @@
         }
 
         @let gps = hasGps(photo);
+        @let inaccurateGps = gps && hasInaccurateLocation(photo);
+        @let gpsTitle = gpsLabel(photo);
         <span
           class="gps"
           [class.gps--off]="!gps"
+          [class.gps--inaccurate]="inaccurateGps"
           role="img"
-          [attr.aria-label]="gps ? 'Has GPS location' : 'No GPS location'"
-          [title]="gps ? 'Has GPS location' : 'No GPS location'"
+          [attr.aria-label]="gpsTitle"
+          [title]="gpsTitle"
         >
           <app-icon [name]="gps ? 'map-pin' : 'map-pin-off'" [size]="14" />
         </span>

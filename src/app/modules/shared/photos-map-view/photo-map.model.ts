@@ -1,4 +1,7 @@
+import {hasInaccurateLocation, MAX_POSITIONING_ERROR} from 'src/app/core/helpers/photo-location.helper';
 import {Photo} from 'src/app/core/models/photo.model';
+
+export {hasInaccurateLocation, MAX_POSITIONING_ERROR};
 
 export type MapProvider = 'osm' | 'google';
 
@@ -25,9 +28,6 @@ export const FIT_PADDING = 48;
 /** How far apart, in pixels, markers can be and still end up in one cluster. */
 export const CLUSTER_RADIUS = 72;
 
-/** How far off, in meters, the location of a photo may be before the photo is marked as not to be relied on. */
-export const MAX_POSITIONING_ERROR = 50;
-
 const PHOTO_MARKER_SIZE = 52;
 const CLUSTER_MARKER_SIZE = 60;
 
@@ -51,11 +51,6 @@ export function markerSize(count = 1): number {
 
 export function isGeotagged(photo: Photo): photo is GeotaggedPhoto {
   return photo.latitude != null && photo.longitude != null;
-}
-
-/** True when the camera reported that the location of the photo may be more than `MAX_POSITIONING_ERROR` off. */
-export function hasInaccurateLocation(photo: Photo): boolean {
-  return photo.horizontalPositioningError != null && photo.horizontalPositioningError > MAX_POSITIONING_ERROR;
 }
 
 /** What the title of a photo says: its file name, and how far off its location may be when that is too far. */

@@ -47,6 +47,22 @@ describe('PhotosThumbViewComponent', () => {
     expect(badges().map((badge) => badge.classList.contains('gps--off'))).toEqual([false, true, false, true]);
   });
 
+  it('should mark the GPS badge red when the location may be inaccurate', () => {
+    fixture.componentInstance.photos = [
+      {...photo('1', 53.9, 27.56), horizontalPositioningError: 65},
+      {...photo('2', 53.9, 27.56), horizontalPositioningError: 50},
+      {...photo('3'), horizontalPositioningError: 65},
+    ];
+    fixture.detectChanges();
+
+    expect(badges().map((badge) => badge.classList.contains('gps--inaccurate'))).toEqual([true, false, false]);
+    expect(badges().map((badge) => badge.getAttribute('title'))).toEqual([
+      'GPS location may be off by up to 65 m',
+      'Has GPS location',
+      'No GPS location',
+    ]);
+  });
+
   it('should mark the thumbnails of the photos that have copies, with how many', () => {
     fixture.componentInstance.photos = [photo('1'), photo('2'), photo('3')];
     fixture.componentRef.setInput(

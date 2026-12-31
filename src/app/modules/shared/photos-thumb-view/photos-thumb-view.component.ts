@@ -14,6 +14,7 @@ import {
   signal,
 } from '@angular/core';
 import {folderLabel} from 'src/app/core/helpers/file-labels.helper';
+import {hasInaccurateLocation} from 'src/app/core/helpers/photo-location.helper';
 import {PhotoTag, PhotoTags} from 'src/app/core/models/photo-tag.model';
 import {photoMonthKeyOf} from 'src/app/core/models/photo-month.model';
 import {Photo} from 'src/app/core/models/photo.model';
@@ -273,6 +274,19 @@ export class PhotosThumbViewComponent implements OnChanges {
   /** The same test the backend marks a photo as having GPS by: both coordinates were read from its EXIF. */
   hasGps(photo: Photo): boolean {
     return photo.latitude != null && photo.longitude != null;
+  }
+
+  readonly hasInaccurateLocation = hasInaccurateLocation;
+
+  /** What the GPS badge says about the photo, as its tooltip and for screen readers. */
+  gpsLabel(photo: Photo): string {
+    if (!this.hasGps(photo)) {
+      return 'No GPS location';
+    }
+
+    return hasInaccurateLocation(photo)
+      ? `GPS location may be off by up to ${Math.round(photo.horizontalPositioningError!)} m`
+      : 'Has GPS location';
   }
 
   /** The month the photo was taken in, which the timeline of the gallery finds the photos of a month by. */

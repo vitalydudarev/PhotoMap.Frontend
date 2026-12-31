@@ -100,6 +100,11 @@
   color: rgb(255 255 255 / 70%);
 }
 
+/* A location the camera said may be far off: red, so it stands out from the other icons on the photo. */
+.gps--inaccurate {
+  color: var(--app-danger-bright);
+}
+
 /* Next to the GPS badge, and like it, as it tells about the photo rather than doing something with it. */
 .duplicate {
   position: absolute;
