@@ -3,8 +3,8 @@ import {Photo} from 'src/app/core/models/photo.model';
 
 export {hasInaccurateLocation, MAX_POSITIONING_ERROR};
 
-/** The tile maps Leaflet draws, with no API key: OpenStreetMap, or Esri's satellite imagery with place labels. */
-export type MapBasemap = 'osm' | 'esri';
+/** The tile maps Leaflet draws: OpenStreetMap, Esri's satellite imagery with place labels, or Mapbox Satellite Streets. */
+export type MapBasemap = 'osm' | 'esri' | 'mapbox';
 
 export type MapProvider = MapBasemap | 'google';
 

@@ -39,9 +39,9 @@ const PHOTO_MARKERS_STORAGE_KEY = 'map-photo-markers';
 
 /**
  * The geotagged photos among `photos` on a map, as thumbnails that merge into clusters as the map zooms out. The map
- * is OpenStreetMap by default, with Google Maps and Esri satellite imagery to switch to. The area a photo whose
- * location may be far off may have been taken in is circled while the pointer is over it, or for all such photos at
- * once with the switch for it.
+ * is Mapbox Satellite by default, with OpenStreetMap, Google Maps and Esri satellite imagery to switch to. The area a
+ * photo whose location may be far off may have been taken in is circled while the pointer is over it, or for all such
+ * photos at once with the switch for it.
  */
 @Component({
   selector: 'app-photos-map-view',
@@ -88,12 +88,17 @@ export class PhotosMapViewComponent implements AfterViewChecked {
     {value: 'osm', label: 'OpenStreetMap'},
     {value: 'google', label: 'Google Maps'},
     {value: 'esri', label: 'Esri Satellite'},
+    {value: 'mapbox', label: 'Mapbox Satellite'},
   ];
 
   readonly provider = signal<MapProvider>(this.readProviderPreference());
 
-  /** The basemap Leaflet draws for the chosen provider: Esri's satellite imagery, or OpenStreetMap for the other. */
-  readonly leafletBasemap = computed<MapBasemap>(() => (this.provider() === 'esri' ? 'esri' : 'osm'));
+  /** The basemap Leaflet draws for the chosen provider: satellite imagery for Esri and Mapbox, else OpenStreetMap. */
+  readonly leafletBasemap = computed<MapBasemap>(() => {
+    const provider = this.provider();
+
+    return provider === 'google' ? 'osm' : provider;
+  });
 
   /** Whether any photo on the map has a location that may be far off, which is when the switch for the areas shows. */
   readonly hasInaccurateLocations = computed(() => this.geotaggedPhotos().some(hasInaccurateLocation));
@@ -224,7 +229,7 @@ export class PhotosMapViewComponent implements AfterViewChecked {
   private readProviderPreference(): MapProvider {
     const preference = this.readPreference(PROVIDER_STORAGE_KEY);
 
-    return preference === 'google' || preference === 'esri' ? preference : 'osm';
+    return preference === 'osm' || preference === 'google' || preference === 'esri' || preference === 'mapbox' ? preference : 'mapbox';
   }
 
   private readPreference(key: string): string | null {

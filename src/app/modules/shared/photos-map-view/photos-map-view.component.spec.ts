@@ -65,7 +65,7 @@ describe('PhotosMapViewComponent', () => {
     try {
       localStorage.clear();
     } catch {
-      // the provider is OpenStreetMap by default anyway
+      // the provider is Mapbox Satellite by default anyway
     }
 
     await TestBed.configureTestingModule({
@@ -169,18 +169,41 @@ describe('PhotosMapViewComponent', () => {
     expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('should draw Mapbox Satellite by default', () => {
+    expect(map().basemap()).toBe('mapbox');
+  });
+
   it('should switch the Leaflet map to Esri satellite imagery, remembering the choice', () => {
     const esri = [...element().querySelectorAll<HTMLButtonElement>('.provider-switch .segment')].find(
       (button) => button.textContent?.trim() === 'Esri Satellite',
     )!;
 
-    expect(map().basemap()).toBe('osm');
+    expect(map().basemap()).toBe('mapbox');
 
     esri.click();
     fixture.detectChanges();
 
     expect(map().basemap()).toBe('esri');
     expect(localStorage.getItem('map-provider')).toBe('esri');
+  });
+
+  it('should switch back to Mapbox Satellite, remembering the choice', () => {
+    const segment = (label: string) =>
+      [...element().querySelectorAll<HTMLButtonElement>('.provider-switch .segment')].find(
+        (button) => button.textContent?.trim() === label,
+      )!;
+
+    segment('OpenStreetMap').click();
+    fixture.detectChanges();
+
+    expect(map().basemap()).toBe('osm');
+    expect(localStorage.getItem('map-provider')).toBe('osm');
+
+    segment('Mapbox Satellite').click();
+    fixture.detectChanges();
+
+    expect(map().basemap()).toBe('mapbox');
+    expect(localStorage.getItem('map-provider')).toBe('mapbox');
   });
 
   it('should keep the last photo shown in the viewer selected after it closes', () => {

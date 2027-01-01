@@ -261,8 +261,8 @@
 }
 
 /* OpenStreetMap has no dark tiles; inverting the light ones gives a dark map that keeps its
-   hues. Esri's satellite imagery keeps its colours, as inverting it would turn the scenery into
-   a negative. Only the tiles are filtered, so the photos keep their colours. */
+   hues. Esri's and Mapbox's satellite imagery keep their colours, as inverting them would turn
+   the scenery into a negative. Only the tiles are filtered, so the photos keep their colours. */
 @mixin dark-tiles {
   .photo-map--leaflet:not(.photo-map--imagery) .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);

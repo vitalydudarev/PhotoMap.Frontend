@@ -15,8 +15,10 @@ import {
 } from '@angular/core';
 // The default import is Leaflet's own exports object, the one leaflet.markercluster extends through the `L`
 // global; a namespace import would be a copy taken before the plugin adds `markerClusterGroup` to it.
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import L from 'leaflet';
 import {MapArea, mapAreaOfView, mapAreaView} from 'src/app/core/models/map-area.model';
+import {MapboxService} from 'src/app/core/services/mapbox.service';
 import 'leaflet.markercluster';
 
 import {
@@ -49,8 +51,8 @@ interface TileLayerSpec {
   attribution: string;
 }
 
-/** The tile layers of each basemap, drawn from the bottom up; the Esri labels go over its imagery. */
-const BASEMAP_TILES: Record<MapBasemap, readonly TileLayerSpec[]> = {
+/** The tile layers of the keyless basemaps, drawn from the bottom up; the Esri labels go over its imagery. */
+const BASEMAP_TILES: Record<Exclude<MapBasemap, 'mapbox'>, readonly TileLayerSpec[]> = {
   osm: [
     {
       url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -70,6 +72,15 @@ const BASEMAP_TILES: Record<MapBasemap, readonly TileLayerSpec[]> = {
   ],
 };
 
+/** The Mapbox Satellite Streets layer, drawn with the access token the backend hands out: imagery with streets and labels. */
+function mapboxSatelliteTile(token: string): TileLayerSpec {
+  return {
+    url: `https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/256/{z}/{x}/{y}?access_token=${encodeURIComponent(token)}`,
+    attribution:
+      '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  };
+}
+
 /** A div icon that builds its element only when Leaflet puts the marker on the map. */
 class LazyDivIcon extends L.DivIcon {
   constructor(
@@ -86,22 +97,25 @@ class LazyDivIcon extends L.DivIcon {
   }
 }
 
-/** Photos on an OpenStreetMap or Esri satellite map drawn by Leaflet, clustered by leaflet.markercluster. */
+/** Photos on an OpenStreetMap, Esri or Mapbox satellite map drawn by Leaflet, clustered by leaflet.markercluster. */
 @Component({
   selector: 'app-leaflet-photo-map',
   template: `<div
-    #map
-    class="photo-map photo-map--leaflet"
-    [class.photo-map--imagery]="basemap() === 'esri'"
-    role="region"
-    [attr.aria-label]="noun() + ' map'"
-  ></div>`,
+      #map
+      class="photo-map photo-map--leaflet"
+      [class.photo-map--imagery]="basemap() !== 'osm'"
+      role="region"
+      [attr.aria-label]="noun() + ' map'"
+    ></div>
+    @if (error(); as error) {
+      <p class="photo-map-error" role="alert">{{ error }}</p>
+    }`,
   styleUrl: './photo-map.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeafletPhotoMapComponent {
   readonly photos = input.required<readonly GeotaggedPhoto[]>();
-  /** The tiles the map is drawn on: OpenStreetMap, or Esri's satellite imagery with place labels. */
+  /** The tiles the map is drawn on: OpenStreetMap, Esri or Mapbox satellite imagery, both with place labels. */
   readonly basemap = input<MapBasemap>('osm');
   readonly photosSelected = output<PhotoSelection>();
   /** Photos on one spot, too many to spread on the map, to show all together. */
@@ -125,9 +139,14 @@ export class LeafletPhotoMapComponent {
 
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly map = signal<L.Map | undefined>(undefined);
+  /** Why the basemap could not be drawn, such as a Mapbox access token not being set. */
+  readonly error = signal<string | undefined>(undefined);
   private readonly zone = inject(NgZone);
+  private readonly mapbox = inject(MapboxService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly photoByMarker = new WeakMap<L.Layer, GeotaggedPhoto>();
   private basemapLayers: L.Layer[] = [];
+  private basemapGeneration = 0;
   private shownBasemap: MapBasemap | undefined;
   private clusterGroup?: L.MarkerClusterGroup;
   /**
@@ -153,7 +172,7 @@ export class LeafletPhotoMapComponent {
     // Leaflet fires a stream of DOM events while the map is dragged; none of them need change detection.
     afterNextRender(() => this.zone.runOutsideAngular(() => this.map.set(this.createMap())));
 
-    // switching between OpenStreetMap and Esri swaps the tiles under the markers, keeping the view
+    // switching between the basemaps swaps the tiles under the markers, keeping the view
     effect(() => {
       const map = this.map();
       const basemap = this.basemap();
@@ -211,12 +230,12 @@ export class LeafletPhotoMapComponent {
       }
     });
 
-    inject(DestroyRef).onDestroy(() => this.map()?.remove());
+    this.destroyRef.onDestroy(() => this.map()?.remove());
   }
 
   private createMap(): L.Map {
     const element = this.container().nativeElement;
-    const map = L.map(element, {center: [20, 0], zoom: 2, worldCopyJump: true});
+    const map = L.map(element, {center: [20, 0], zoom: 2, maxZoom: MAX_ZOOM, worldCopyJump: true});
 
     this.showBasemap(map, untracked(this.basemap));
 
@@ -284,10 +303,41 @@ export class LeafletPhotoMapComponent {
   /** Draws the tiles of `basemap` in place of the ones before. */
   private showBasemap(map: L.Map, basemap: MapBasemap): void {
     this.basemapLayers.forEach((layer) => layer.remove());
-    this.basemapLayers = BASEMAP_TILES[basemap].map((tiles, index) =>
-      L.tileLayer(tiles.url, {maxZoom: MAX_ZOOM, attribution: tiles.attribution, zIndex: index + 1}).addTo(map),
-    );
+    this.basemapLayers = [];
     this.shownBasemap = basemap;
+
+    const generation = ++this.basemapGeneration;
+
+    this.zone.run(() => this.error.set(undefined));
+
+    if (basemap !== 'mapbox') {
+      this.addBasemapLayers(map, BASEMAP_TILES[basemap]);
+
+      return;
+    }
+
+    this.mapbox
+      .getAccessToken()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((token) => {
+        if (generation !== this.basemapGeneration) {
+          return;
+        }
+
+        if (token) {
+          this.addBasemapLayers(map, [mapboxSatelliteTile(token)]);
+        } else {
+          this.zone.run(() =>
+            this.error.set('Mapbox could not be loaded: the backend has no access token for it, or could not be reached.'),
+          );
+        }
+      });
+  }
+
+  private addBasemapLayers(map: L.Map, tiles: readonly TileLayerSpec[]): void {
+    this.basemapLayers = tiles.map((tile, index) =>
+      L.tileLayer(tile.url, {maxZoom: MAX_ZOOM, attribution: tile.attribution, zIndex: index + 1}).addTo(map),
+    );
   }
 
   private emitArea(map: L.Map): void {

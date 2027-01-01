@@ -251,7 +251,7 @@ export class GooglePhotoMapComponent {
     try {
       lib = await loadGoogleMaps();
     } catch {
-      this.error.set('Google Maps could not be loaded. Check the connection, or switch to OpenStreetMap or Esri.');
+      this.error.set('Google Maps could not be loaded. Check the connection, or switch to another map provider.');
 
       return;
     }
