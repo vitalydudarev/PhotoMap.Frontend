@@ -1,3 +1,4 @@
+import {Location} from '@angular/common';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, Router, convertToParamMap} from '@angular/router';
 import {Observable, of} from 'rxjs';
@@ -66,19 +67,30 @@ describe('AlbumsComponent', () => {
     getUserAlbumGroups: vi.fn((): Observable<AlbumGroup[]> => of([])),
   };
 
+  let queryParams: Record<string, string> = {};
+
   const text = () => fixture.nativeElement.textContent as string;
 
   beforeEach(async () => {
     service.getUserAlbums.mockClear();
     service.getUserAlbum.mockClear();
     groupsService.getUserAlbumGroups.mockClear();
+    queryParams = {};
 
     await TestBed.configureTestingModule({
       imports: [AlbumsComponent],
       providers: [
         {provide: AlbumsService, useValue: service},
         {provide: AlbumGroupsService, useValue: groupsService},
-        {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({}))}},
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({})),
+            get queryParams() {
+              return of(queryParams);
+            },
+          },
+        },
         {provide: Router, useValue: {navigate: vi.fn()}},
         {provide: PhotoViewerService, useValue: {open: vi.fn()}},
       ],
@@ -115,5 +127,56 @@ describe('AlbumsComponent', () => {
 
     expect(component.detail()).toBeNull();
     expect(text()).toContain('Rome, Italy (25 - 27 December 2025)');
+  });
+
+  it('should open the view mode and the area of the map the address asks for', () => {
+    queryParams = {view: 'map', area: '27.5,53.85,27.65,53.95'};
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [AlbumsComponent],
+      providers: [
+        {provide: AlbumsService, useValue: service},
+        {provide: AlbumGroupsService, useValue: groupsService},
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: of(convertToParamMap({})),
+            get queryParams() {
+              return of(queryParams);
+            },
+          },
+        },
+        {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: PhotoViewerService, useValue: {open: vi.fn()}},
+      ],
+    });
+    fixture = TestBed.createComponent(AlbumsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(component.viewMode()).toBe('map');
+    expect(component.initialArea).toEqual({west: 27.5, south: 53.85, east: 27.65, north: 53.95});
+  });
+
+  it('should keep the view mode and the area of the map in the address', () => {
+    const replaceState = vi.spyOn(TestBed.inject(Location), 'replaceState');
+
+    component.open(album('1'));
+    fixture.detectChanges();
+
+    expect(replaceState).toHaveBeenLastCalledWith('/', 'view=grid');
+
+    component.viewModeUpdated('map');
+    expect(replaceState).toHaveBeenLastCalledWith('/', 'view=map');
+
+    component.areaChanged({west: 27.5, south: 53.85, east: 27.65, north: 53.95});
+    expect(replaceState).toHaveBeenLastCalledWith('/', 'view=map&area=27.5,53.85,27.65,53.95');
+
+    component.viewModeUpdated('grid');
+    expect(replaceState).toHaveBeenLastCalledWith('/', 'view=grid');
+
+    component.close();
+    fixture.detectChanges();
+    expect(replaceState).toHaveBeenLastCalledWith('/', '');
   });
 });

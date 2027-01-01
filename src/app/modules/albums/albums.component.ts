@@ -1,4 +1,5 @@
-import {DOCUMENT, NgTemplateOutlet} from '@angular/common';
+import {DOCUMENT, Location, NgTemplateOutlet} from '@angular/common';
+import {HttpParams} from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,13 +12,15 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {ActivatedRoute, Router} from '@angular/router';
-import {catchError, forkJoin, of} from 'rxjs';
+import {ActivatedRoute, ParamMap, Params, Router} from '@angular/router';
+import {Observable, catchError, forkJoin, of} from 'rxjs';
 import {VIDEO_ID_PREFIX, videoAdapter} from 'src/app/core/helpers/video-adapter.helper';
 import {Album, AlbumDetail, AlbumGroup} from 'src/app/core/models/album.model';
+import {MapArea, formatMapArea, parseMapArea} from 'src/app/core/models/map-area.model';
 import {PhotoMonth, photoMonthKey, photoMonthKeyOf} from 'src/app/core/models/photo-month.model';
 import {Photo} from 'src/app/core/models/photo.model';
 import {Video} from 'src/app/core/models/video.model';
@@ -43,6 +46,9 @@ export type AlbumScope = 'all' | 'grouped' | 'ungrouped';
 
 /** How the photos of the opened album or of an album group are shown: as a grid of thumbnails, or on a map. */
 export type AlbumViewMode = 'grid' | 'map';
+
+const VIEW_PARAM = 'view';
+const AREA_PARAM = 'area';
 
 /** The photos and videos of one album of the group on its page, under the name of the album. */
 export interface GroupPhotoSection {
@@ -159,6 +165,12 @@ export class AlbumsComponent implements OnInit {
   /** Whether the photos of the opened album or of the group on its page are shown as a grid or on a map. */
   readonly viewMode = signal<AlbumViewMode>('grid');
 
+  /** The area the map shows, from the address or the last area it showed, so that it opens at that area again. */
+  initialArea?: MapArea;
+
+  /** The view mode last put in the address, so that only a change of it writes the address again. */
+  private lastSyncedViewMode: AlbumViewMode = 'grid';
+
   readonly viewModes: readonly SegmentedOption<AlbumViewMode>[] = [
     {value: 'grid', label: 'Grid', icon: 'grid'},
     {value: 'map', label: 'Map', icon: 'map'},
@@ -261,6 +273,7 @@ export class AlbumsComponent implements OnInit {
   private readonly photoViewerService = inject(PhotoViewerService);
   private readonly toastService = inject(ToastService);
   private readonly document = inject(DOCUMENT);
+  private readonly location = inject(Location);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
@@ -323,6 +336,25 @@ export class AlbumsComponent implements OnInit {
       this.loadGroupPhotos(inGroup);
     });
 
+    // a view mode set directly, rather than through `viewModeUpdated`, is kept in the address too
+    effect(() => {
+      const viewMode = this.viewMode();
+
+      untracked(() => {
+        if (viewMode === this.lastSyncedViewMode) {
+          return;
+        }
+
+        this.lastSyncedViewMode = viewMode;
+
+        if (viewMode === 'grid') {
+          this.initialArea = undefined;
+        }
+
+        this.writeQueryParams();
+      });
+    });
+
     this.destroyRef.onDestroy(() => {
       this.toolbarObserver?.disconnect();
 
@@ -340,12 +372,45 @@ export class AlbumsComponent implements OnInit {
         this.groupPageId.set(groupId);
         this.loadedGroupPhotosKey = '';
         this.groupDetails.set([]);
-        this.viewMode.set('grid');
+        this.resetView();
       }
+
+      this.applyQueryParamsFromAddress();
+    });
+
+    // query parameters changed without the group changing, such as by going back to an earlier view
+    const queryParamMap = (this.route as Partial<ActivatedRoute>).queryParamMap as Observable<ParamMap> | undefined;
+
+    queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.applyQueryParams(params.get(VIEW_PARAM), params.get(AREA_PARAM));
+    });
+
+    const queryParams = (this.route as Partial<ActivatedRoute>).queryParams as Observable<Params> | undefined;
+
+    queryParams?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.applyQueryParams(this.queryParamValue(params[VIEW_PARAM]), this.queryParamValue(params[AREA_PARAM]));
     });
 
     this.loadAlbums();
     this.loadGroups();
+  }
+
+  /** Shows the photos of the opened album or of the group on its page as a grid or on a map, keeping it in the address. */
+  viewModeUpdated(viewMode: AlbumViewMode): void {
+    this.viewMode.set(viewMode);
+    this.lastSyncedViewMode = viewMode;
+
+    if (viewMode === 'grid') {
+      this.initialArea = undefined;
+    }
+
+    this.writeQueryParams();
+  }
+
+  /** Keeps the area the map shows in the address, in place of the one before, so that moving the map adds no history. */
+  areaChanged(area: MapArea): void {
+    this.initialArea = area;
+    this.writeQueryParams();
   }
 
   /** Asks for the albums again, after they could not be loaded. */
@@ -361,7 +426,8 @@ export class AlbumsComponent implements OnInit {
     }
 
     this.detailFailed.set(false);
-    this.viewMode.set('grid');
+    // the view mode and the area of the map from the address stay, so that an album opens on the map it showed
+    this.writeQueryParams();
 
     this.albumsService
       .getUserAlbum(this.userId, album.id)
@@ -390,7 +456,13 @@ export class AlbumsComponent implements OnInit {
   close(): void {
     this.detail.set(null);
     this.detailFailed.set(false);
-    this.viewMode.set('grid');
+    this.resetView();
+
+    if (this.groupPageId() !== null) {
+      this.writeQueryParams();
+    } else {
+      this.clearQueryParams();
+    }
 
     const scrollY = this.listScrollY;
 
@@ -538,6 +610,57 @@ export class AlbumsComponent implements OnInit {
       photos,
       photos.findIndex((photo) => photo.id === clicked?.id),
     );
+  }
+
+  /** Puts the view mode and the area of the map from the address, or the grid view when the address names none. */
+  private applyQueryParams(view: string | null | undefined, area: string | null | undefined): void {
+    const viewMode: AlbumViewMode = view === 'map' ? 'map' : 'grid';
+
+    this.viewMode.set(viewMode);
+    this.lastSyncedViewMode = viewMode;
+    this.initialArea = viewMode === 'map' ? parseMapArea(area) : undefined;
+  }
+
+  /** Reads the view mode and the area of the map from the address of the page. */
+  private applyQueryParamsFromAddress(): void {
+    const queryParamMap = (this.route as Partial<ActivatedRoute>).snapshot?.queryParamMap;
+
+    if (queryParamMap) {
+      this.applyQueryParams(queryParamMap.get(VIEW_PARAM), queryParamMap.get(AREA_PARAM));
+    }
+  }
+
+  private queryParamValue(value: string | string[] | undefined): string | undefined {
+    return Array.isArray(value) ? value[0] : value;
+  }
+
+  /** Forgets the view mode and the area of the map of the album or group shown before. */
+  private resetView(): void {
+    this.viewMode.set('grid');
+    this.lastSyncedViewMode = 'grid';
+    this.initialArea = undefined;
+  }
+
+  /** Keeps the view mode, and in the map view the area of the map, in the address without adding to the history. */
+  private writeQueryParams(): void {
+    let params = new HttpParams().set(VIEW_PARAM, this.viewMode());
+
+    if (this.viewMode() === 'map' && this.initialArea) {
+      params = params.set(AREA_PARAM, formatMapArea(this.initialArea));
+    }
+
+    this.replaceQueryString(params.toString());
+  }
+
+  /** Clears the view mode and the area of the map from the address, for the pages without a view switch. */
+  private clearQueryParams(): void {
+    this.replaceQueryString('');
+  }
+
+  private replaceQueryString(query: string): void {
+    const path = (this.router.url ?? this.document.defaultView?.location.pathname ?? '/').split('?')[0];
+
+    this.location.replaceState(path, query);
   }
 
   /** Asks for every album in the group with its photos and videos, for the photos of the group. */

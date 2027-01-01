@@ -10,7 +10,13 @@
         </div>
         <div class="view-controls">
           <p class="summary">{{ itemCount(album) }}</p>
-          <app-segmented aria-label="View mode" [options]="viewModes" [(value)]="viewMode" [iconsOnly]="true" />
+          <app-segmented
+            aria-label="View mode"
+            [options]="viewModes"
+            [value]="viewMode()"
+            (valueChange)="viewModeUpdated($event)"
+            [iconsOnly]="true"
+          />
         </div>
       </div>
     </div>
@@ -27,7 +33,9 @@
           [photos]="items()"
           [noun]="albumMapNoun()"
           [openInViewer]="false"
+          [initialArea]="initialArea"
           (opened)="onAlbumMapOpened($event)"
+          (areaChange)="areaChanged($event)"
         />
       } @else {
         <div class="state">
@@ -72,7 +80,13 @@
 
           @if (activeGroup(); as group) {
             <div class="view-controls">
-              <app-segmented aria-label="View mode" [options]="viewModes" [(value)]="viewMode" [iconsOnly]="true" />
+              <app-segmented
+                aria-label="View mode"
+                [options]="viewModes"
+                [value]="viewMode()"
+                (valueChange)="viewModeUpdated($event)"
+                [iconsOnly]="true"
+              />
               <button appButton="outline" type="button" (click)="pickGroupAlbums(group)">
                 <app-icon name="plus" [size]="16" /> Add albums…
               </button>
@@ -124,7 +138,9 @@
               [photos]="groupMapItems()"
               [noun]="groupMapNoun()"
               [openInViewer]="false"
+              [initialArea]="initialArea"
               (opened)="onGroupMapOpened($event)"
+              (areaChange)="areaChanged($event)"
             />
           } @else {
             <div class="state">
