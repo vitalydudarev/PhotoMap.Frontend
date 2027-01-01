@@ -33,6 +33,7 @@ import {
   PhotoSelection,
   createPhotoMarkerElement,
   createPhotoSpreadElement,
+  createRegularMarkerElement,
   MapNoun,
   fitSpreads,
   hasInaccurateLocation,
@@ -128,6 +129,9 @@ export class GooglePhotoMapComponent {
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = input(false);
 
+  /** Whether the photos are drawn as thumbnails, rather than as regular map pins. */
+  readonly showPhotoMarkers = input(true);
+
   /** What the markers are named in their titles: photos, or videos. */
   readonly noun = input<MapNoun>('photo');
 
@@ -154,6 +158,9 @@ export class GooglePhotoMapComponent {
   private stopWatchingHover?: () => void;
   /** Whether the photos have been put on the map, after which it is fitted around the photos shown, not the initial area. */
   private photosShown = false;
+  /** The photos and marker style last drawn, so a change of style alone keeps the view where it is. */
+  private drawnPhotos: readonly GeotaggedPhoto[] | undefined;
+  private drawnPhotoMarkers: boolean | undefined;
 
   constructor() {
     afterNextRender(() => this.zone.runOutsideAngular(() => this.createMap()));
@@ -161,10 +168,22 @@ export class GooglePhotoMapComponent {
     effect(() => {
       const ready = this.ready();
       const photos = this.photos();
+      const showPhotoMarkers = this.showPhotoMarkers();
 
-      if (ready) {
-        this.zone.runOutsideAngular(() => this.showPhotos(ready.map, ready.lib, photos));
+      if (!ready) {
+        return;
       }
+
+      const photosChanged = photos !== this.drawnPhotos;
+      const markerStyleChanged = showPhotoMarkers !== this.drawnPhotoMarkers;
+
+      if (!photosChanged && !markerStyleChanged) {
+        return;
+      }
+
+      this.drawnPhotos = photos;
+      this.drawnPhotoMarkers = showPhotoMarkers;
+      this.zone.runOutsideAngular(() => this.showPhotos(ready.map, ready.lib, photos, showPhotoMarkers, photosChanged));
     });
 
     effect(() => {
@@ -257,8 +276,9 @@ export class GooglePhotoMapComponent {
           const photos = cluster.markers.map((marker) => this.photoOf(marker as Marker));
           const tiles = this.isDeepest(map) ? (this.spreadTiles.get(cluster) ?? 1) : 1;
           // a cluster without room to spread is drawn as at the other zooms
-          const content =
-            tiles > 1
+          const content = !this.showPhotoMarkers()
+            ? createRegularMarkerElement(photos[0], cluster.count, this.noun(), photos.some(hasInaccurateLocation))
+            : tiles > 1
               ? this.createSpread(map, photos, tiles)
               : createPhotoMarkerElement(photos[0], cluster.count, this.noun(), photos.some(hasInaccurateLocation));
 
@@ -281,12 +301,18 @@ export class GooglePhotoMapComponent {
     this.ready.set({map, lib});
   }
 
-  private showPhotos(map: google.maps.Map, lib: GoogleMaps, photos: readonly GeotaggedPhoto[]): void {
+  private showPhotos(
+    map: google.maps.Map,
+    lib: GoogleMaps,
+    photos: readonly GeotaggedPhoto[],
+    showPhotoMarkers: boolean,
+    fitView: boolean,
+  ): void {
     this.selectedId = untracked(this.selectedPhotoId);
     this.photoMarkers.clear();
 
     const markers = photos.map((photo) => {
-      const content = createPhotoMarkerElement(photo);
+      const content = showPhotoMarkers ? createPhotoMarkerElement(photo) : createRegularMarkerElement(photo);
 
       markSelected(content, [photo], this.selectedId);
       this.photoMarkers.set(content, photo);
@@ -309,9 +335,14 @@ export class GooglePhotoMapComponent {
     this.accuracyCircle!.setMap(null);
 
     const initialArea = this.photosShown ? undefined : untracked(this.initialArea);
-    const {clientWidth: width, clientHeight: height} = this.container().nativeElement;
 
     this.photosShown = true;
+
+    if (!fitView) {
+      return;
+    }
+
+    const {clientWidth: width, clientHeight: height} = this.container().nativeElement;
 
     if (initialArea && width > 0 && height > 0) {
       const view = mapAreaView(initialArea, width, height, map.get('minZoom') ?? 0, map.get('maxZoom') ?? CLUSTER_MAX_ZOOM);
@@ -416,7 +447,7 @@ export class GooglePhotoMapComponent {
 
     this.spreadTiles = new WeakMap();
 
-    if (!this.isDeepest(map) || !projection) {
+    if (!this.showPhotoMarkers() || !this.isDeepest(map) || !projection) {
       return;
     }
 

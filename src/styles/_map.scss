@@ -87,6 +87,95 @@
   text-align: center;
 }
 
+/* Regular map pins, an alternative to the photo markers; built by `createRegularMarkerElement`
+   in `photos-map-view/photo-map.model.ts`, which also sets their size. */
+.map-pin {
+  --map-pin-color: var(--app-accent);
+  --map-pin-fg: var(--app-accent-fg);
+  position: relative;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  transition: transform var(--app-transition);
+}
+
+.map-pin:hover {
+  z-index: 1;
+  transform: scale(1.12);
+}
+
+.map-pin--inaccurate {
+  --map-pin-color: var(--app-danger);
+  --map-pin-fg: var(--app-danger-fg);
+}
+
+.map-pin--inaccurate-cluster {
+  --map-pin-color: var(--app-warning-bright);
+  --map-pin-fg: #16181d;
+}
+
+.map-pin__shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-pin__shape path {
+  fill: var(--map-pin-color);
+  stroke: #ffffff;
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 1px 3px rgb(16 24 40 / 35%));
+}
+
+.map-pin__dot {
+  position: absolute;
+  top: 33.333%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--app-radius-pill);
+  background: #ffffff;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.map-pin__label {
+  position: absolute;
+  top: 33.333%;
+  left: 0;
+  width: 100%;
+  color: var(--map-pin-fg);
+  font-size: var(--app-text-xs);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.map-pin.photo-map-selected,
+.map-pin.photo-map-highlight {
+  outline: none;
+}
+
+.map-pin.photo-map-selected .map-pin__shape path {
+  stroke: var(--app-accent);
+  stroke-width: 2.5px;
+  filter: drop-shadow(0 0 3px var(--app-accent)) drop-shadow(0 1px 3px rgb(16 24 40 / 35%));
+}
+
+.map-pin.photo-map-highlight .map-pin__shape path {
+  stroke: var(--app-accent);
+  stroke-width: 2.5px;
+  animation: map-pin-highlight-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes map-pin-highlight-pulse {
+  50% {
+    stroke: color-mix(in srgb, var(--app-accent) 35%, transparent);
+  }
+}
+
 /* The area a photo whose location may be far off may have been taken in, the hovered photo's or all
    of them, on OpenStreetMap; Google Maps draws its circles itself, in the same colours. */
 /* The spot a photo was taken at, on the small map of the photo viewer. */

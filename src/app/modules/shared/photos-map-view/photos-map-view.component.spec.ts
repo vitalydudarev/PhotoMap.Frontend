@@ -21,6 +21,7 @@ class MapStubComponent {
   readonly highlighted = input<readonly GeotaggedPhoto[] | undefined>(undefined);
   readonly selectedPhotoId = input<string | undefined>(undefined);
   readonly showAccuracyAreas = input(false);
+  readonly showPhotoMarkers = input(true);
   readonly noun = input('photo');
   readonly initialArea = input<MapArea | undefined>(undefined);
   readonly photosSelected = output<PhotoSelection>();
@@ -45,6 +46,8 @@ describe('PhotosMapViewComponent', () => {
   const lisbon: MapArea = {west: -9.23, south: 38.69, east: -9.09, north: 38.8};
 
   const element = () => fixture.nativeElement as HTMLElement;
+  const map = () =>
+    fixture.debugElement.query((debug) => debug.componentInstance instanceof MapStubComponent).componentInstance as MapStubComponent;
   const galleryLink = () => element().querySelector<HTMLButtonElement>('.gallery-link');
   const listItems = () => [...element().querySelectorAll<HTMLButtonElement>('.photo-list-item')];
   const openList = () => {
@@ -53,8 +56,7 @@ describe('PhotosMapViewComponent', () => {
   };
 
   const moveMapTo = (area: MapArea) => {
-    const map = fixture.debugElement.query((debug) => debug.componentInstance instanceof MapStubComponent);
-    (map.componentInstance as MapStubComponent).areaChanged.emit(area);
+    map().areaChanged.emit(area);
     fixture.detectChanges();
   };
 
@@ -144,6 +146,26 @@ describe('PhotosMapViewComponent', () => {
     moveMapTo(lisbon);
 
     expect(galleryLink()).toBeNull();
+  });
+
+  it('should switch the map between photo markers and regular pins, remembering the choice', () => {
+    const button = element().querySelector<HTMLButtonElement>('.marker-style-switch')!;
+
+    expect(map().showPhotoMarkers()).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(map().showPhotoMarkers()).toBe(false);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(localStorage.getItem('map-photo-markers')).toBe('false');
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(map().showPhotoMarkers()).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('should keep the last photo shown in the viewer selected after it closes', () => {

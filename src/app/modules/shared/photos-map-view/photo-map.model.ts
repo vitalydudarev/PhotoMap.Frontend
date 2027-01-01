@@ -28,8 +28,12 @@ export const FIT_PADDING = 48;
 /** How far apart, in pixels, markers can be and still end up in one cluster. */
 export const CLUSTER_RADIUS = 72;
 
-const PHOTO_MARKER_SIZE = 52;
-const CLUSTER_MARKER_SIZE = 60;
+const PHOTO_MARKER_SIZE = 40;
+const CLUSTER_MARKER_SIZE = 46;
+const REGULAR_MARKER_WIDTH = 24;
+const REGULAR_MARKER_HEIGHT = 33;
+const REGULAR_CLUSTER_MARKER_WIDTH = 28;
+const REGULAR_CLUSTER_MARKER_HEIGHT = 39;
 
 /**
  * The most tiles a spread cluster shows, for as much room as it has on the map, from the most to the fewest; past
@@ -47,6 +51,13 @@ const MAX_SELECTION = 500;
 /** The width and height, in pixels, of the marker of a photo or of a cluster of `count` photos. */
 export function markerSize(count = 1): number {
   return count > 1 ? CLUSTER_MARKER_SIZE : PHOTO_MARKER_SIZE;
+}
+
+/** The width and height, in pixels, of the regular pin of a photo or of a cluster of `count` photos. */
+export function regularMarkerSize(count = 1): {width: number; height: number} {
+  return count > 1
+    ? {width: REGULAR_CLUSTER_MARKER_WIDTH, height: REGULAR_CLUSTER_MARKER_HEIGHT}
+    : {width: REGULAR_MARKER_WIDTH, height: REGULAR_MARKER_HEIGHT};
 }
 
 export function isGeotagged(photo: Photo): photo is GeotaggedPhoto {
@@ -76,7 +87,9 @@ export function watchInaccurateMarkerHover(container: HTMLElement, hovered: (pho
   let current: string | undefined;
 
   const idOf = (target: EventTarget | null) =>
-    target instanceof Element ? target.closest<HTMLElement>('.photo-marker--inaccurate')?.dataset['photoId'] : undefined;
+    target instanceof Element
+      ? target.closest<HTMLElement>('.photo-marker--inaccurate, .map-pin--inaccurate')?.dataset['photoId']
+      : undefined;
   const update = (photoId: string | undefined) => {
     if (photoId !== current) {
       current = photoId;
@@ -365,7 +378,7 @@ export function createPhotoMarkerElement(
   if (count > 1) {
     const badge = document.createElement('span');
     badge.className = 'photo-marker__count';
-    badge.textContent = count >= 10000 ? `${Math.floor(count / 1000)}k` : String(count);
+    badge.textContent = clusterCount(count);
     marker.appendChild(badge);
     marker.title = `${count} ${noun}s`;
 
@@ -386,4 +399,68 @@ export function createPhotoMarkerElement(
   }
 
   return marker;
+}
+
+/**
+ * The regular map pin drawn for a photo or, with `count`, for a cluster of photos: a pin in the accent colour, with a
+ * dot for a photo and the number of photos for a cluster. A pin whose location may be far off is red, with an
+ * exclamation mark badge, and a cluster holding any such photo is yellow. Styled by `src/styles/_map.scss`, as map
+ * libraries render markers outside the component.
+ */
+export function createRegularMarkerElement(
+  photo: Photo,
+  count = 1,
+  noun: MapNoun = 'photo',
+  hasInaccurate = hasInaccurateLocation(photo),
+): HTMLElement {
+  const marker = document.createElement('div');
+  const {width, height} = regularMarkerSize(count);
+
+  marker.className = count > 1 ? 'map-pin map-pin--cluster' : 'map-pin';
+  marker.style.width = `${width}px`;
+  marker.style.height = `${height}px`;
+  // The list of the map opens the photos for keyboards and screen readers; the markers are for the mouse.
+  marker.setAttribute('aria-hidden', 'true');
+
+  const shape = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+
+  shape.setAttribute('class', 'map-pin__shape');
+  shape.setAttribute('viewBox', '0 0 30 42');
+  shape.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', 'M15 1C7.82 1 2 6.82 2 14c0 8.5 13 27 13 27s13-18.5 13-27C28 6.82 22.18 1 15 1Z');
+  shape.appendChild(path);
+  marker.appendChild(shape);
+
+  if (count > 1) {
+    const label = document.createElement('span');
+    label.className = 'map-pin__label';
+    label.textContent = clusterCount(count);
+    marker.appendChild(label);
+    marker.title = `${count} ${noun}s`;
+
+    if (hasInaccurate) {
+      marker.classList.add('map-pin--inaccurate-cluster');
+    }
+  } else {
+    const dot = document.createElement('span');
+    dot.className = 'map-pin__dot';
+    marker.appendChild(dot);
+    marker.title = photoTitle(photo);
+    marker.dataset['photoId'] = String(photo.id);
+
+    if (hasInaccurateLocation(photo)) {
+      const warning = document.createElement('span');
+      warning.className = 'photo-marker__warning';
+      warning.textContent = '!';
+      marker.classList.add('map-pin--inaccurate');
+      marker.appendChild(warning);
+    }
+  }
+
+  return marker;
+}
+
+function clusterCount(count: number): string {
+  return count >= 10000 ? `${Math.floor(count / 1000)}k` : String(count);
 }

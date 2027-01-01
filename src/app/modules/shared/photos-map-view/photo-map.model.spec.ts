@@ -4,6 +4,7 @@ import {
   GeotaggedPhoto,
   createPhotoMarkerElement,
   createPhotoSpreadElement,
+  createRegularMarkerElement,
   fitSpreads,
   groupByDay,
   hasInaccurateLocation,
@@ -12,6 +13,7 @@ import {
   markHighlighted,
   markSelected,
   isSinglePoint,
+  regularMarkerSize,
   selectAround,
   watchInaccurateMarkerHover,
 } from './photo-map.model';
@@ -60,6 +62,41 @@ describe('photo map helpers', () => {
   it('names the items of a cluster in its title, photos unless asked otherwise', () => {
     expect(createPhotoMarkerElement(photo(1, '2020-01-01', 53.9, 27.5), 3).title).toBe('3 photos');
     expect(createPhotoMarkerElement(photo(1, '2020-01-01', 53.9, 27.5), 3, 'video').title).toBe('3 videos');
+  });
+
+  it('draws a regular pin for a photo and a numbered pin for a cluster', () => {
+    const inaccurate = {...photo(1, '2020-01-01', 53.9, 27.5), horizontalPositioningError: 65.4};
+    const accurate = photo(2, '2020-01-01', 53.9, 27.5);
+
+    const marker = createRegularMarkerElement(inaccurate);
+
+    expect(marker.classList).toContain('map-pin');
+    expect(marker.classList).toContain('map-pin--inaccurate');
+    expect(marker.querySelector('.map-pin__dot')).not.toBeNull();
+    expect(marker.querySelector('.photo-marker__warning')).not.toBeNull();
+    expect(marker.title).toBe('1.jpg\nThe location may be off by up to 65 m');
+
+    const cluster = createRegularMarkerElement(accurate, 3, 'video');
+
+    expect(cluster.classList).toContain('map-pin--cluster');
+    expect(cluster.querySelector('.map-pin__label')?.textContent).toBe('3');
+    expect(cluster.title).toBe('3 videos');
+    expect(createRegularMarkerElement(accurate, 3, 'photo', true).classList).toContain('map-pin--inaccurate-cluster');
+    expect(regularMarkerSize(1)).toEqual({width: 24, height: 33});
+    expect(regularMarkerSize(3)).toEqual({width: 28, height: 39});
+  });
+
+  it('tells which photo with an inaccurate location the pointer is over on a regular pin too', () => {
+    const container = document.createElement('div');
+    const inaccurate = createRegularMarkerElement({...photo(1, '2020-01-01', 53.9, 27.5), horizontalPositioningError: 65});
+    const hovered: (string | undefined)[] = [];
+    container.append(inaccurate);
+    watchInaccurateMarkerHover(container, (photoId) => hovered.push(photoId));
+
+    inaccurate.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    inaccurate.dispatchEvent(new MouseEvent('mouseout', {bubbles: true}));
+
+    expect(hovered).toEqual(['1', undefined]);
   });
 
   it('tells which photo with an inaccurate location the pointer is over, and when it leaves it', () => {
@@ -131,7 +168,7 @@ describe('photo map helpers', () => {
     const tiles = Array.from(spread.element.children) as HTMLElement[];
 
     expect(tiles.map((tile) => tile.title)).toEqual(['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']);
-    expect([spread.width, spread.height]).toEqual([3 * 52 + 2 * 6, 2 * 52 + 6]);
+    expect([spread.width, spread.height]).toEqual([3 * 40 + 2 * 6, 2 * 40 + 6]);
 
     tiles[2].click();
 
@@ -225,10 +262,10 @@ describe('photo map helpers', () => {
   });
 
   it('shrinks the spreads of clusters close together, giving the bigger cluster the room first', () => {
-    // a spread of 16 tiles is 226 pixels wide, of 9 is 168 and of 4 is 110
+    // a spread of 16 tiles is 178 pixels wide, of 9 is 132 and of 4 is 86
     const clusters = [
       {x: 0, y: 0, count: 5},
-      {x: 150, y: 0, count: 40},
+      {x: 120, y: 0, count: 40},
     ];
 
     expect(fitSpreads(clusters, [])).toEqual([1, 9]);
@@ -237,8 +274,8 @@ describe('photo map helpers', () => {
   it('keeps the marker of a cluster that has no room for any spread, clear of the photos around it', () => {
     const clusters = [{x: 0, y: 0, count: 30}];
     const photos = [
-      {x: 75, y: 0},
-      {x: -75, y: 0},
+      {x: 65, y: 0},
+      {x: -65, y: 0},
     ];
 
     expect(fitSpreads(clusters, photos)).toEqual([1]);

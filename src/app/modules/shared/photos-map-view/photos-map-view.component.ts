@@ -26,6 +26,7 @@ import {GeotaggedPhoto, MapNoun, MapProvider, PhotoSelection, hasInaccurateLocat
 
 const PROVIDER_STORAGE_KEY = 'map-provider';
 const ACCURACY_STORAGE_KEY = 'map-accuracy-areas';
+const PHOTO_MARKERS_STORAGE_KEY = 'map-photo-markers';
 
 /**
  * The geotagged photos among `photos` on a map, as thumbnails that merge into clusters as the map zooms out. The map
@@ -86,6 +87,9 @@ export class PhotosMapViewComponent implements AfterViewChecked {
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = signal(this.readPreference(ACCURACY_STORAGE_KEY) === 'true');
 
+  /** Whether the photos are drawn as thumbnails, rather than as regular map pins. */
+  readonly photoMarkers = signal(this.readPreference(PHOTO_MARKERS_STORAGE_KEY) !== 'false');
+
   /** Whether the list of the photos on the map is open, for keyboard and screen reader users. */
   readonly listOpen = signal(false);
 
@@ -116,6 +120,7 @@ export class PhotosMapViewComponent implements AfterViewChecked {
   constructor() {
     effect(() => this.writePreference(PROVIDER_STORAGE_KEY, this.provider()));
     effect(() => this.writePreference(ACCURACY_STORAGE_KEY, String(this.showAccuracyAreas())));
+    effect(() => this.writePreference(PHOTO_MARKERS_STORAGE_KEY, String(this.photoMarkers())));
 
     // a group from the photos shown before would no longer match the map
     effect(() => {

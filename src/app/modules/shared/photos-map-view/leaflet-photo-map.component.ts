@@ -27,6 +27,7 @@ import {
   PhotoSelection,
   createPhotoMarkerElement,
   createPhotoSpreadElement,
+  createRegularMarkerElement,
   MapNoun,
   fitSpreads,
   hasInaccurateLocation,
@@ -35,6 +36,7 @@ import {
   markHighlighted,
   markSelected,
   markerSize,
+  regularMarkerSize,
   selectAround,
   watchInaccurateMarkerHover,
 } from './photo-map.model';
@@ -82,6 +84,9 @@ export class LeafletPhotoMapComponent {
   /** Whether the areas of all the photos whose location may be far off are circled, not only the hovered one's. */
   readonly showAccuracyAreas = input(false);
 
+  /** Whether the photos are drawn as thumbnails, rather than as regular map pins. */
+  readonly showPhotoMarkers = input(true);
+
   /** What the markers are named in their titles: photos, or videos. */
   readonly noun = input<MapNoun>('photo');
 
@@ -105,6 +110,9 @@ export class LeafletPhotoMapComponent {
   private layoutPending = false;
   /** Whether the photos have been put on the map, after which it is fitted around the photos shown, not the initial area. */
   private photosShown = false;
+  /** The photos and marker style last drawn, so a change of style alone keeps the view where it is. */
+  private drawnPhotos: readonly GeotaggedPhoto[] | undefined;
+  private drawnPhotoMarkers: boolean | undefined;
 
   constructor() {
     // Leaflet fires a stream of DOM events while the map is dragged; none of them need change detection.
@@ -113,10 +121,22 @@ export class LeafletPhotoMapComponent {
     effect(() => {
       const map = this.map();
       const photos = this.photos();
+      const showPhotoMarkers = this.showPhotoMarkers();
 
-      if (map) {
-        this.zone.runOutsideAngular(() => this.showPhotos(map, photos));
+      if (!map) {
+        return;
       }
+
+      const photosChanged = photos !== this.drawnPhotos;
+      const markerStyleChanged = showPhotoMarkers !== this.drawnPhotoMarkers;
+
+      if (!photosChanged && !markerStyleChanged) {
+        return;
+      }
+
+      this.drawnPhotos = photos;
+      this.drawnPhotoMarkers = showPhotoMarkers;
+      this.zone.runOutsideAngular(() => this.showPhotos(map, photos, showPhotoMarkers, photosChanged));
     });
 
     effect(() => {
@@ -164,7 +184,7 @@ export class LeafletPhotoMapComponent {
       iconCreateFunction: (cluster) => {
         // markercluster keeps clustering at the deepest zoom, so a cluster there is drawn as its photos side by side,
         // in as many tiles as it has room for, and without room as at the other zooms
-        if (map.getZoom() >= map.getMaxZoom()) {
+        if (this.showPhotoMarkers() && map.getZoom() >= map.getMaxZoom()) {
           const tiles = this.spreadTiles.get(cluster) ?? 1;
 
           this.spreadTiles.set(cluster, tiles);
@@ -176,19 +196,23 @@ export class LeafletPhotoMapComponent {
         }
 
         const count = cluster.getChildCount();
-        const size = markerSize(count);
         const photos = cluster.getAllChildMarkers().map((marker) => this.photoOf(marker));
-        const element = createPhotoMarkerElement(photos[0], count, this.noun(), photos.some(hasInaccurateLocation));
+        const hasInaccurate = photos.some(hasInaccurateLocation);
+        const element = this.showPhotoMarkers()
+          ? createPhotoMarkerElement(photos[0], count, this.noun(), hasInaccurate)
+          : createRegularMarkerElement(photos[0], count, this.noun(), hasInaccurate);
 
         markHighlighted(element, photos, this.highlightedIds);
         markSelected(element, photos, this.selectedId);
 
         // markercluster asks for the icon only when the cluster comes into view
-        return L.divIcon({
-          html: element,
-          className: 'photo-marker-host',
-          iconSize: [size, size],
-        });
+        return this.showPhotoMarkers()
+          ? L.divIcon({
+              html: element,
+              className: 'photo-marker-host',
+              iconSize: [markerSize(count), markerSize(count)],
+            })
+          : this.regularMarkerIcon(element, count);
       },
     });
 
@@ -219,7 +243,7 @@ export class LeafletPhotoMapComponent {
     this.zone.run(() => this.areaChanged.emit(area));
   }
 
-  private showPhotos(map: L.Map, photos: readonly GeotaggedPhoto[]): void {
+  private showPhotos(map: L.Map, photos: readonly GeotaggedPhoto[], showPhotoMarkers: boolean, fitView: boolean): void {
     const clusterGroup = this.clusterGroup!;
     const size = markerSize();
 
@@ -227,16 +251,18 @@ export class LeafletPhotoMapComponent {
 
     const markers = photos.map((photo) => {
       const marker = L.marker([photo.latitude, photo.longitude], {
-        icon: new LazyDivIcon(
-          () => {
-            const element = createPhotoMarkerElement(photo);
+        icon: showPhotoMarkers
+          ? new LazyDivIcon(
+              () => {
+                const element = createPhotoMarkerElement(photo);
 
-            markSelected(element, [photo], this.selectedId);
+                markSelected(element, [photo], this.selectedId);
 
-            return element;
-          },
-          {className: 'photo-marker-host', iconSize: [size, size]},
-        ),
+                return element;
+              },
+              {className: 'photo-marker-host', iconSize: [size, size]},
+            )
+          : this.regularMarkerIcon(createRegularMarkerElement(photo)),
         keyboard: false,
       });
 
@@ -254,6 +280,10 @@ export class LeafletPhotoMapComponent {
     const {x: width, y: height} = map.getSize();
 
     this.photosShown = true;
+
+    if (!fitView) {
+      return;
+    }
 
     if (initialArea && width > 0 && height > 0) {
       const view = mapAreaView(initialArea, width, height, map.getMinZoom(), map.getMaxZoom());
@@ -330,7 +360,7 @@ export class LeafletPhotoMapComponent {
   private layoutSpreads(map: L.Map): void {
     const zoom = map.getZoom();
 
-    if (zoom < map.getMaxZoom()) {
+    if (!this.showPhotoMarkers() || zoom < map.getMaxZoom()) {
       return;
     }
 
@@ -364,6 +394,17 @@ export class LeafletPhotoMapComponent {
     if (changed.length > 0) {
       this.clusterGroup!.refreshClusters(changed.flatMap((cluster) => cluster.getAllChildMarkers()));
     }
+  }
+
+  private regularMarkerIcon(element: HTMLElement, count = 1): L.DivIcon {
+    const {width, height} = regularMarkerSize(count);
+
+    return L.divIcon({
+      html: element,
+      className: 'photo-marker-host',
+      iconSize: [width, height],
+      iconAnchor: [width / 2, height],
+    });
   }
 
   private createSpreadIcon(map: L.Map, cluster: L.MarkerCluster, maxTiles: number): L.DivIcon {

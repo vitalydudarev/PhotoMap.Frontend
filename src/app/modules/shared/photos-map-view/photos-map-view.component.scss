@@ -9,8 +9,7 @@
   isolation: isolate;
 }
 
-/* Centred at the top, clear of the zoom buttons on the left and Google's map type control on the right;
-   the switch for the areas of the inaccurate locations goes under the provider switch. */
+/* Centred at the top, clear of the zoom buttons on the left. */
 .controls,
 .notice {
   position: absolute;
@@ -27,8 +26,21 @@
   gap: var(--app-space-2);
 }
 
+/* The switches for the inaccurate locations, the marker style and the list, side by side in the top right corner. */
+.map-actions {
+  position: absolute;
+  top: var(--app-space-3);
+  right: var(--app-space-3);
+  z-index: 1000;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
 .provider-switch,
 .accuracy-switch,
+.marker-style-switch,
 .gallery-link,
 .list-switch {
   box-shadow: var(--app-shadow);
