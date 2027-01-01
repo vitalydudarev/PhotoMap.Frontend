@@ -17,6 +17,7 @@ import {PhotosMapViewComponent} from './photos-map-view.component';
 /** Stands in for the maps, which draw nothing in a test: tells the area the test gives it. */
 @Component({selector: 'app-leaflet-photo-map', template: ''})
 class MapStubComponent {
+  readonly basemap = input('osm');
   readonly photos = input.required<readonly GeotaggedPhoto[]>();
   readonly highlighted = input<readonly GeotaggedPhoto[] | undefined>(undefined);
   readonly selectedPhotoId = input<string | undefined>(undefined);
@@ -166,6 +167,20 @@ describe('PhotosMapViewComponent', () => {
 
     expect(map().showPhotoMarkers()).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('should switch the Leaflet map to Esri satellite imagery, remembering the choice', () => {
+    const esri = [...element().querySelectorAll<HTMLButtonElement>('.provider-switch .segment')].find(
+      (button) => button.textContent?.trim() === 'Esri Satellite',
+    )!;
+
+    expect(map().basemap()).toBe('osm');
+
+    esri.click();
+    fixture.detectChanges();
+
+    expect(map().basemap()).toBe('esri');
+    expect(localStorage.getItem('map-provider')).toBe('esri');
   });
 
   it('should keep the last photo shown in the viewer selected after it closes', () => {

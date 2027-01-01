@@ -22,7 +22,16 @@ import {SegmentedComponent, SegmentedOption} from 'src/app/shared/ui/segmented/s
 import {GooglePhotoMapComponent} from './google-photo-map.component';
 import {LeafletPhotoMapComponent} from './leaflet-photo-map.component';
 import {PhotoGroupPanelComponent} from './photo-group-panel.component';
-import {GeotaggedPhoto, MapNoun, MapProvider, PhotoSelection, hasInaccurateLocation, isGeotagged, photoTitle} from './photo-map.model';
+import {
+  GeotaggedPhoto,
+  MapBasemap,
+  MapNoun,
+  MapProvider,
+  PhotoSelection,
+  hasInaccurateLocation,
+  isGeotagged,
+  photoTitle,
+} from './photo-map.model';
 
 const PROVIDER_STORAGE_KEY = 'map-provider';
 const ACCURACY_STORAGE_KEY = 'map-accuracy-areas';
@@ -30,8 +39,9 @@ const PHOTO_MARKERS_STORAGE_KEY = 'map-photo-markers';
 
 /**
  * The geotagged photos among `photos` on a map, as thumbnails that merge into clusters as the map zooms out. The map
- * is OpenStreetMap by default, with Google Maps to switch to. The area a photo whose location may be far off may have
- * been taken in is circled while the pointer is over it, or for all such photos at once with the switch for it.
+ * is OpenStreetMap by default, with Google Maps and Esri satellite imagery to switch to. The area a photo whose
+ * location may be far off may have been taken in is circled while the pointer is over it, or for all such photos at
+ * once with the switch for it.
  */
 @Component({
   selector: 'app-photos-map-view',
@@ -77,9 +87,13 @@ export class PhotosMapViewComponent implements AfterViewChecked {
   readonly providers: readonly SegmentedOption<MapProvider>[] = [
     {value: 'osm', label: 'OpenStreetMap'},
     {value: 'google', label: 'Google Maps'},
+    {value: 'esri', label: 'Esri Satellite'},
   ];
 
   readonly provider = signal<MapProvider>(this.readProviderPreference());
+
+  /** The basemap Leaflet draws for the chosen provider: Esri's satellite imagery, or OpenStreetMap for the other. */
+  readonly leafletBasemap = computed<MapBasemap>(() => (this.provider() === 'esri' ? 'esri' : 'osm'));
 
   /** Whether any photo on the map has a location that may be far off, which is when the switch for the areas shows. */
   readonly hasInaccurateLocations = computed(() => this.geotaggedPhotos().some(hasInaccurateLocation));
@@ -208,7 +222,9 @@ export class PhotosMapViewComponent implements AfterViewChecked {
   }
 
   private readProviderPreference(): MapProvider {
-    return this.readPreference(PROVIDER_STORAGE_KEY) === 'google' ? 'google' : 'osm';
+    const preference = this.readPreference(PROVIDER_STORAGE_KEY);
+
+    return preference === 'google' || preference === 'esri' ? preference : 'osm';
   }
 
   private readPreference(key: string): string | null {

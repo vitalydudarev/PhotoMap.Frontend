@@ -3,7 +3,10 @@ import {Photo} from 'src/app/core/models/photo.model';
 
 export {hasInaccurateLocation, MAX_POSITIONING_ERROR};
 
-export type MapProvider = 'osm' | 'google';
+/** The tile maps Leaflet draws, with no API key: OpenStreetMap, or Esri's satellite imagery with place labels. */
+export type MapBasemap = 'osm' | 'esri';
+
+export type MapProvider = MapBasemap | 'google';
 
 /** What the map shows, as its texts name them: photos, the videos of the Videos page, or items when both. */
 export type MapNoun = 'photo' | 'video' | 'item';

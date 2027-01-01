@@ -13,6 +13,7 @@
   />
 } @else {
   <app-leaflet-photo-map
+    [basemap]="leafletBasemap()"
     [photos]="geotaggedPhotos()"
     [highlighted]="group()"
     [selectedPhotoId]="selectedPhotoId()"

@@ -24,6 +24,7 @@ import {
   FIT_MAX_ZOOM,
   FIT_PADDING,
   GeotaggedPhoto,
+  MapBasemap,
   PhotoSelection,
   createPhotoMarkerElement,
   createPhotoSpreadElement,
@@ -41,9 +42,33 @@ import {
   watchInaccurateMarkerHover,
 } from './photo-map.model';
 
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const MAX_ZOOM = 19;
+
+interface TileLayerSpec {
+  url: string;
+  attribution: string;
+}
+
+/** The tile layers of each basemap, drawn from the bottom up; the Esri labels go over its imagery. */
+const BASEMAP_TILES: Record<MapBasemap, readonly TileLayerSpec[]> = {
+  osm: [
+    {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  ],
+  esri: [
+    {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      attribution:
+        'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community',
+    },
+    {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      attribution: '&copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community',
+    },
+  ],
+};
 
 /** A div icon that builds its element only when Leaflet puts the marker on the map. */
 class LazyDivIcon extends L.DivIcon {
@@ -61,15 +86,23 @@ class LazyDivIcon extends L.DivIcon {
   }
 }
 
-/** Photos on an OpenStreetMap map drawn by Leaflet, clustered by leaflet.markercluster. */
+/** Photos on an OpenStreetMap or Esri satellite map drawn by Leaflet, clustered by leaflet.markercluster. */
 @Component({
   selector: 'app-leaflet-photo-map',
-  template: `<div #map class="photo-map photo-map--leaflet" role="region" [attr.aria-label]="noun() + ' map'"></div>`,
+  template: `<div
+    #map
+    class="photo-map photo-map--leaflet"
+    [class.photo-map--imagery]="basemap() === 'esri'"
+    role="region"
+    [attr.aria-label]="noun() + ' map'"
+  ></div>`,
   styleUrl: './photo-map.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeafletPhotoMapComponent {
   readonly photos = input.required<readonly GeotaggedPhoto[]>();
+  /** The tiles the map is drawn on: OpenStreetMap, or Esri's satellite imagery with place labels. */
+  readonly basemap = input<MapBasemap>('osm');
   readonly photosSelected = output<PhotoSelection>();
   /** Photos on one spot, too many to spread on the map, to show all together. */
   readonly groupOpened = output<readonly GeotaggedPhoto[]>();
@@ -94,6 +127,8 @@ export class LeafletPhotoMapComponent {
   private readonly map = signal<L.Map | undefined>(undefined);
   private readonly zone = inject(NgZone);
   private readonly photoByMarker = new WeakMap<L.Layer, GeotaggedPhoto>();
+  private basemapLayers: L.Layer[] = [];
+  private shownBasemap: MapBasemap | undefined;
   private clusterGroup?: L.MarkerClusterGroup;
   /**
    * The area the hovered photo may have been taken in, when its location may be far off, coloured by
@@ -117,6 +152,16 @@ export class LeafletPhotoMapComponent {
   constructor() {
     // Leaflet fires a stream of DOM events while the map is dragged; none of them need change detection.
     afterNextRender(() => this.zone.runOutsideAngular(() => this.map.set(this.createMap())));
+
+    // switching between OpenStreetMap and Esri swaps the tiles under the markers, keeping the view
+    effect(() => {
+      const map = this.map();
+      const basemap = this.basemap();
+
+      if (map && basemap !== this.shownBasemap) {
+        this.zone.runOutsideAngular(() => this.showBasemap(map, basemap));
+      }
+    });
 
     effect(() => {
       const map = this.map();
@@ -173,7 +218,7 @@ export class LeafletPhotoMapComponent {
     const element = this.container().nativeElement;
     const map = L.map(element, {center: [20, 0], zoom: 2, worldCopyJump: true});
 
-    L.tileLayer(TILE_URL, {maxZoom: MAX_ZOOM, attribution: TILE_ATTRIBUTION}).addTo(map);
+    this.showBasemap(map, untracked(this.basemap));
 
     this.clusterGroup = L.markerClusterGroup({
       chunkedLoading: true,
@@ -234,6 +279,15 @@ export class LeafletPhotoMapComponent {
     map.on('unload', () => resizeObserver.disconnect());
 
     return map;
+  }
+
+  /** Draws the tiles of `basemap` in place of the ones before. */
+  private showBasemap(map: L.Map, basemap: MapBasemap): void {
+    this.basemapLayers.forEach((layer) => layer.remove());
+    this.basemapLayers = BASEMAP_TILES[basemap].map((tiles, index) =>
+      L.tileLayer(tiles.url, {maxZoom: MAX_ZOOM, attribution: tiles.attribution, zIndex: index + 1}).addTo(map),
+    );
+    this.shownBasemap = basemap;
   }
 
   private emitArea(map: L.Map): void {

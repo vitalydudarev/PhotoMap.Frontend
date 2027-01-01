@@ -177,7 +177,7 @@
 }
 
 /* The area a photo whose location may be far off may have been taken in, the hovered photo's or all
-   of them, on OpenStreetMap; Google Maps draws its circles itself, in the same colours. */
+   of them, on the Leaflet maps; Google Maps draws its circles itself, in the same colours. */
 /* The spot a photo was taken at, on the small map of the photo viewer. */
 .location-map-marker {
   fill: var(--app-accent);
@@ -261,9 +261,10 @@
 }
 
 /* OpenStreetMap has no dark tiles; inverting the light ones gives a dark map that keeps its
-   hues. Only the tiles are filtered, so the photos keep their colours. */
+   hues. Esri's satellite imagery keeps its colours, as inverting it would turn the scenery into
+   a negative. Only the tiles are filtered, so the photos keep their colours. */
 @mixin dark-tiles {
-  .photo-map--leaflet .leaflet-tile-pane {
+  .photo-map--leaflet:not(.photo-map--imagery) .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
   }
 }
